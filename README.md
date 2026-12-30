@@ -192,7 +192,14 @@ Special thanks to the following people and projects for their invaluable contrib
 
 * **[Material Capsule](https://play.google.com/store/apps/details?id=com.pryshedko.mtisland)** (MT Island)
 * **[Dynamic Notch](https://play.google.com/store/apps/details?id=com.dynamicisland.notchscreenview)**
-* Apple's Dynamic Island. This project is not affiliated with Apple, Xiaomi or Google.
+* Apple's Dynamic Island
+
+**Apps this fork works with.** It only uses the notifications they post and their buttons; none of their code is included:
+
+* **[openGym](https://gitea.com/DuarteSantos/openGym)** by Duarte Santos (AGPL 3.0): workouts and rest timers in the island.
+* **[KDE Connect](https://github.com/KDE/kdeconnect-android)** by the KDE community (GPL 2.0 or 3.0), and **[Zorin Connect](https://github.com/ZorinOS/zorin-connect-android)** by Zorin OS, which is based on it: the "PC connected" island.
+
+This project is not affiliated with Apple, Xiaomi, Google or any of the apps above.
 
 ---
 

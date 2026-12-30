@@ -18,9 +18,7 @@ import com.d4viddf.hyperbridge.models.HyperIslandData
 import com.d4viddf.hyperbridge.models.WidgetConfig
 import com.d4viddf.hyperbridge.models.WidgetRenderMode
 import com.d4viddf.hyperbridge.service.translators.WidgetTranslator
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -37,7 +35,7 @@ class WidgetOverlayService : Service() {
         const val ACTION_KILL_WIDGET = "ACTION_KILL_WIDGET"
     }
 
-    private val serviceScope = CoroutineScope(Dispatchers.IO + Job())
+    private val serviceScope = islandServiceScope(Dispatchers.IO)
     private val widgetUpdateDebouncer = ConcurrentHashMap<Int, Long>()
 
     private lateinit var preferences: AppPreferences

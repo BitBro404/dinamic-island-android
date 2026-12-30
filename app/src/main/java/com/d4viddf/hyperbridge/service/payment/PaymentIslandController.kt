@@ -5,7 +5,6 @@ import android.app.Notification
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.integration.xiaomi.HyperIslandProtocolOptions
 import com.d4viddf.hyperbridge.integration.xiaomi.KEYGUARD_ISLAND_PROPERTY
@@ -103,14 +102,14 @@ class PaymentIslandController(
         ShizukuManager.notify(context, NOTIFICATION_ID, notification)
         hideJob = scope.launch {
             delay(VISIBLE_MS)
-            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+            ShizukuManager.cancelPlain(context, NOTIFICATION_ID)
             onIslandActiveChanged(false)
         }
     }
 
     fun stop() {
         hideJob?.cancel()
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        ShizukuManager.cancelPlain(context, NOTIFICATION_ID)
     }
 
     companion object {

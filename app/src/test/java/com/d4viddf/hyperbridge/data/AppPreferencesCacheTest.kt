@@ -182,5 +182,26 @@ class AppPreferencesCacheTest {
         assertEquals(com.d4viddf.hyperbridge.models.ChargingRightDesign.PROGRESS_CIRCLE, updatedDesign.right)
         assertFalse(updatedDesign.showExpandedProgressBar)
     }
-}
 
+    @Test
+    fun aSettingChangeNeverLeavesTheOthersMissing() = kotlinx.coroutines.runBlocking {
+        fakeDao.insert(AppSetting(SettingsKeys.ALLOWED_PACKAGES, "com.whatsapp"))
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val missing = java.util.concurrent.atomic.AtomicInteger()
+        val reader = kotlin.concurrent.thread {
+            while (!stop.get()) if (!preferences.isAppAllowedSync("com.whatsapp")) missing.incrementAndGet()
+        }
+        repeat(20_000) { fakeDao.insert(AppSetting("other", it.toString())) }
+        stop.set(true)
+        reader.join()
+        assertEquals(0, missing.get())
+    }
+
+    @Test
+    fun aDeletedSettingLeavesTheCache() = kotlinx.coroutines.runBlocking {
+        fakeDao.insert(AppSetting("dnd_mode_enabled", "true"))
+        assertTrue(preferences.isDndModeEnabledSync())
+        fakeDao.delete("dnd_mode_enabled")
+        assertFalse(preferences.isDndModeEnabledSync())
+    }
+}

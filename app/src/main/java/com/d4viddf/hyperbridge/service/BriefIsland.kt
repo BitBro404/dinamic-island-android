@@ -2,7 +2,6 @@ package com.d4viddf.hyperbridge.service
 
 import android.content.Context
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.service.translators.BaseTranslator
 import com.d4viddf.hyperbridge.util.ShizukuManager
@@ -77,7 +76,7 @@ class BriefIsland(
         if (!shown) return
         shown = false
         hideJob?.cancel()
-        NotificationManagerCompat.from(context).cancel(id)
+        ShizukuManager.cancelPlain(context, id)
         onActiveChanged(false)
     }
 

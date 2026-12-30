@@ -1,5 +1,7 @@
 package com.d4viddf.hyperbridge.data
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -35,32 +37,34 @@ private val Context.legacyDataStore: DataStore<Preferences> by preferencesDataSt
 class AppPreferences internal constructor(
     private val dao: SettingsDao,
     private val legacyDataStore: DataStore<Preferences>?,
-    context: Context?,
-    scope: CoroutineScope = CoroutineScope(Dispatchers.IO)
+    private val context: Context?,
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO)
 ) {
 
-    constructor(context: Context) : this(
-        dao = AppDatabase.getDatabase(context).settingsDao(),
-        legacyDataStore = context.applicationContext.legacyDataStore,
-        context = context
-    )
-
     private val memoryCache = ConcurrentHashMap<String, String>()
+    private val migrationLock = Mutex()
+    @Volatile private var migrationDone = false
 
     init {
         // --- MEMORY CACHE LOGIC ---
         scope.launch {
             dao.getAllFlow().collect { list ->
-                val newCache = ConcurrentHashMap<String, String>()
-                list.forEach { newCache[it.key] = it.value }
-                memoryCache.clear()
-                memoryCache.putAll(newCache)
+                // Never empty in between: a notification arriving right then would read defaults and be dropped.
+                val fresh = list.associate { it.key to it.value }
+                memoryCache.putAll(fresh)
+                memoryCache.keys.retainAll(fresh.keys)
             }
         }
+    }
+
+    /** Does nothing before the first unlock, so it is tried again each time the settings are requested. */
+    private fun migrateIfNeeded() {
+        if (migrationDone) return
 
         // --- MIGRATION LOGIC ---
         if (context != null && legacyDataStore != null) {
-            scope.launch {
+            scope.launch { migrationLock.withLock {
+                if (migrationDone) return@launch
                 try {
                     // Wait for user unlock before attempting to migrate from legacy DataStore (CE storage)
                     val userManager = context.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
@@ -159,10 +163,11 @@ class AppPreferences internal constructor(
 
                     dao.insert(AppSetting("download_message_migration_complete", "true"))
                 }
+                migrationDone = true
             } catch (e: Exception) {
                 e.printStackTrace()
             }
-        }
+        } }
     }
 }
 
@@ -1244,6 +1249,21 @@ class AppPreferences internal constructor(
 
     companion object {
         const val SYSTEM_ISLAND_DEFAULT_TIMEOUT = 4
+
+        @Volatile private var shared: AppPreferences? = null
+
+        /** One instance per process: each one observes the whole settings table for as long as the process lives. */
+        operator fun invoke(context: Context): AppPreferences {
+            val preferences = shared ?: synchronized(this) {
+                shared ?: AppPreferences(
+                    dao = AppDatabase.getDatabase(context).settingsDao(),
+                    legacyDataStore = context.applicationContext.legacyDataStore,
+                    context = context.applicationContext
+                ).also { shared = it }
+            }
+            preferences.migrateIfNeeded()
+            return preferences
+        }
     }
 
     @androidx.annotation.VisibleForTesting

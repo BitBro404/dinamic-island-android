@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.util
 
+import android.util.Log
 import android.content.Context
 import android.app.Notification
 import android.content.pm.PackageManager
@@ -94,78 +95,52 @@ object ShizukuManager {
     private val notifyMutex = Mutex()
     private val notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-    fun notify(context: Context, id: Int, notification: Notification) {
-        notificationScope.launch { notifyInPlace(context, id, notification) }
+    // Posts and removals share one queue: a removal must never overtake the post it follows.
+    private val queue = OrderedQueue(notificationScope) {
+        Log.e("HyperBridgeDebug", "Island update failed: ${it.javaClass.simpleName}")
     }
+
+    @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+    fun notify(context: Context, id: Int, notification: Notification) =
+        queue.add { notifyInPlace(context, id, notification) }
 
     /** Ordered, same-ID dispatch used by the stateful island update pipeline. */
     @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-    suspend fun notifyInPlace(context: Context, id: Int, notification: Notification) {
-        val prefs = AppPreferences(context)
-        val workaroundEnabled = prefs.isShizukuWorkaroundEnabled.first()
+    suspend fun notifyInPlace(context: Context, id: Int, notification: Notification) =
+        withWorkaround(context) { NotificationManagerCompat.from(context).notify(id, notification) }
 
-        notifyMutex.withLock {
-            if (_isPermissionGranted.value && workaroundEnabled) {
-                restoreNetworkJob?.cancel()
-                XmsfNetworkHelper.setXmsfNetworkingEnabled(context, false)
-                delay(50)
-                NotificationManagerCompat.from(context).notify(id, notification)
-                restoreNetworkJob = notificationScope.launch {
-                    delay(1000)
-                    XmsfNetworkHelper.setXmsfNetworkingEnabled(context, true)
-                }
-            } else {
-                NotificationManagerCompat.from(context).notify(id, notification)
-            }
-        }
-    }
-
-    fun cancel(context: Context, id: Int) {
-        CoroutineScope(Dispatchers.IO).launch {
-            val prefs = AppPreferences(context)
-            val workaroundEnabled = prefs.isShizukuWorkaroundEnabled.first()
-            
-            if (_isPermissionGranted.value && workaroundEnabled) {
-                notifyMutex.withLock {
-                    restoreNetworkJob?.cancel()
-                    XmsfNetworkHelper.setXmsfNetworkingEnabled(context, false)
-                    delay(50)
-                    NotificationManagerCompat.from(context).cancel(id)
-                    restoreNetworkJob = launch {
-                        delay(1000)
-                        XmsfNetworkHelper.setXmsfNetworkingEnabled(context, true)
-                    }
-                }
-            } else {
-                NotificationManagerCompat.from(context).cancel(id)
-            }
-        }
-    }
+    fun cancel(context: Context, id: Int) =
+        queue.add { withWorkaround(context) { NotificationManagerCompat.from(context).cancel(id) } }
 
     @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-    fun notifyWithCancel(context: Context, id: Int, notification: Notification) {
-        CoroutineScope(Dispatchers.IO).launch {
-            val prefs = AppPreferences(context)
-            val workaroundEnabled = prefs.isShizukuWorkaroundEnabled.first()
-            
-            if (_isPermissionGranted.value && workaroundEnabled) {
-                notifyMutex.withLock {
-                    restoreNetworkJob?.cancel()
-                    XmsfNetworkHelper.setXmsfNetworkingEnabled(context, false)
-                    delay(50)
-                    NotificationManagerCompat.from(context).cancel(id)
-                    delay(20) // Give it a moment to clear
-                    NotificationManagerCompat.from(context).notify(id, notification)
-                    restoreNetworkJob = launch {
-                        delay(1000)
-                        XmsfNetworkHelper.setXmsfNetworkingEnabled(context, true)
-                    }
-                }
-            } else {
-                NotificationManagerCompat.from(context).cancel(id)
-                delay(20)
-                NotificationManagerCompat.from(context).notify(id, notification)
+    fun notifyWithCancel(context: Context, id: Int, notification: Notification) = queue.add {
+        withWorkaround(context) {
+            NotificationManagerCompat.from(context).cancel(id)
+            delay(20) // Give it a moment to clear
+            NotificationManagerCompat.from(context).notify(id, notification)
+        }
+    }
+
+    /** Queued like the rest, without the network workaround. */
+    @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+    fun notifyPlain(context: Context, id: Int, notification: Notification) =
+        queue.add { NotificationManagerCompat.from(context).notify(id, notification) }
+
+    /** Queued like the rest, without the network workaround. */
+    fun cancelPlain(context: Context, id: Int) =
+        queue.add { NotificationManagerCompat.from(context).cancel(id) }
+
+    private suspend fun withWorkaround(context: Context, action: suspend () -> Unit) {
+        val enabled = _isPermissionGranted.value && AppPreferences(context).isShizukuWorkaroundEnabled.first()
+        notifyMutex.withLock {
+            if (!enabled) return@withLock action()
+            restoreNetworkJob?.cancel()
+            XmsfNetworkHelper.setXmsfNetworkingEnabled(context, false)
+            delay(50)
+            action()
+            restoreNetworkJob = notificationScope.launch {
+                delay(1000)
+                XmsfNetworkHelper.setXmsfNetworkingEnabled(context, true)
             }
         }
     }

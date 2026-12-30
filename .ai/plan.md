@@ -178,3 +178,41 @@ Leído en su código: en Android 16 publica un solo aviso (id 41) con cronómetr
 - [x] 20. Descanso y entrenamiento en la isla de temporizador: ejercicio y serie en el título, barra si el total cuadra con la cuenta atrás, botones de texto, descanso en pausa (`service/gym/OpenGym.kt`, `SourceTimer`, `TimerTranslator`)
 - [x] 21. Isla corta al terminar el descanso; sin ella saldría un cronómetro detenido en 00:00. Con la pantalla apagada no sale: queda el aviso de openGym.
 - Confirmado por el usuario con openGym 1.4.7: barra, tres botones, texto, pausa y fin del descanso. 785 pruebas, 0 fallos.
+
+## Quinta versión: velocidad y estabilidad (aprobada por el usuario)
+
+Pruebas en el teléfono con una compilación release temporal que aceptaba avisos de `com.android.shell` (código revertido, versión normal reinstalada).
+
+Hechos medidos:
+- Islas estándar, mensaje, código, texto largo y caracteres raros: aparecen y la píldora vuelve al retirarlas. 0 cierres.
+- Procesar un aviso: mediana 22 ms, p95 44 ms, máximo 53 ms (30 avisos).
+- `ShizukuManager` crea un `AppPreferences` por cada publicación o retirada, y cada uno abre un observador de la tabla de ajustes que nunca se cierra: 17, 77 y 93 en unos minutos. La píldora se republica cada minuto con la pantalla encendida, así que crece sin parar en uso normal. Con cada cambio de ajuste se consultan todos.
+- Isla fantasma: si el aviso se retira mientras se procesa, la isla sale igual. Intermitente; duró entre 1,3 s y más de 3 s.
+- `activeTranslations` conserva entradas de islas ya cerradas (1 a 2 con 0 a 1 islas).
+- 36 islas publicadas a la vez: `MAX_ISLANDS` (9) y `handleLimitReached` no se usan.
+
+Por lectura del código, sin reproducir:
+- Un error no capturado en cualquier corrutina del servicio cierra la app (`Job()` sin manejador).
+- La caché de ajustes se vacía y se rellena en cada cambio: un aviso que llegue en ese instante lee valores vacíos y se descarta.
+- La sincronización de cada minuto decide con una lista ya antigua y fuera del candado: puede retirar una isla recién publicada.
+- Publicar y retirar van en corrutinas sin orden: una retirada puede adelantarse a su publicación.
+- El panel sigue consultando música (0,7 s) y Bluetooth (5 s) si la pantalla se apaga con él abierto.
+
+Tareas (sin dependencias, cambios de base de datos ni permisos nuevos):
+- [x] 22. Una sola instancia de `AppPreferences` por proceso, sin tocar a sus ~50 usuarios; caché actualizada sin vaciarla; la migración antigua se reintenta tras el primer desbloqueo
+- [x] 23. No publicar, o retirar enseguida, la isla de un aviso ya retirado (hoy solo lo hacen los temporizadores)
+- [~] 24. `SupervisorJob` y manejador de errores en los dos servicios; el error queda en Diagnóstico solo con su tipo, sin contenido
+- [x] 25. Cola única y ordenada para publicar y retirar en `ShizukuManager`
+- [~] 26. Sincronización: volver a comprobar bajo el candado antes de retirar
+- [x] 27. Quitar las entradas sobrantes de `activeTranslations`
+- [x] 28. Máximo 9 islas: al pasar, sale la de mensaje o aviso normal más antigua; nunca llamadas, temporizadores ni navegación
+- [~] 29. El panel deja de consultar cuando no está visible
+
+Pruebas: unitarias primero para 22, 23, 25 y 28; suite completa; release; repetir en el teléfono las mismas pruebas (observadores = constante, 0 fantasmas en 30 intentos, máximo 9 islas).
+Riesgos: 22 toca los ajustes de toda la app; 25 puede retrasar una isla si la anterior tarda.
+Fuera: caché del permiso de isla (22 ms por aviso ya es rápido), quitar código sin uso.
+
+Notas: publicar y retirar pasan por `OrderedQueue` en `ShizukuManager`; `cancelPlain` y `notifyPlain` usan la misma cola sin el rodeo de red. El error de lint `privacy_title` (francés) y las traducciones incompletas vienen del proyecto original y no se tocan.
+
+Resultado en el teléfono: 0 fantasmas en 30 intentos, 9 islas como máximo con 40 avisos, ningún observador nuevo en unas 50 publicaciones, 0 cierres, mediana de 18 ms por aviso. 792 pruebas, 0 fallos. La prueba de la caché falla con el código anterior. Versión normal instalada.
+Sin probar en el teléfono: 24 (fallo forzado), 26 (carrera de la sincronización) y 29 (panel con la pantalla apagada).

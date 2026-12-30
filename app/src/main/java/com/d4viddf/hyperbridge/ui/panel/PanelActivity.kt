@@ -1,5 +1,8 @@
 package com.d4viddf.hyperbridge.ui.panel
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
@@ -238,10 +241,13 @@ private fun readPlaying(context: Context): Playing? = runCatching {
 @Composable
 private fun MusicRow() {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val current by produceState<Playing?>(null) {
-        while (true) {
-            value = withContext(Dispatchers.IO) { readPlaying(context) }
-            delay(700)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = withContext(Dispatchers.IO) { readPlaying(context) }
+                delay(700)
+            }
         }
     }
     val playing = current ?: return
@@ -313,10 +319,13 @@ private fun WeatherRow(weather: Weather) {
 @Composable
 private fun BluetoothRows() {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val devices by produceState(emptyList<ConnectedBluetooth>()) {
-        while (true) {
-            value = withContext(Dispatchers.IO) { BluetoothIslandController.connectedDevices(context) }
-            delay(5_000)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = withContext(Dispatchers.IO) { BluetoothIslandController.connectedDevices(context) }
+                delay(5_000)
+            }
         }
     }
     devices.forEach { device ->
@@ -495,10 +504,13 @@ private fun AppPicker(exclude: List<String>, onDismiss: () -> Unit, onPick: (Str
 @Composable
 private fun MemoryText() {
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val memory by produceState(readMemory(context)) {
-        while (true) {
-            delay(2_000)
-            value = readMemory(context)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = readMemory(context)
+                delay(2_000)
+            }
         }
     }
     Text(

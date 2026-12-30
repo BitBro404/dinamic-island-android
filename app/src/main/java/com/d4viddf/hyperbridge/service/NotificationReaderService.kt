@@ -150,7 +150,7 @@ class NotificationReaderService : NotificationListenerService() {
     private val WIDGET_CHANNEL_ID = BridgeNotificationChannels.WIDGET
     private val LIVE_UPDATE_CHANNEL_ID = BridgeNotificationChannels.LIVE_UPDATE
     private val WATCH_RELAY_CHANNEL_ID = BridgeNotificationChannels.WATCH_RELAY
-    private val serviceScope = CoroutineScope(Dispatchers.Default + Job())
+    private val serviceScope = islandServiceScope(Dispatchers.Default)
 
     // --- STATE & CONFIG ---
     private var allowedPackageSet: Set<String> = emptySet()
@@ -668,7 +668,7 @@ class NotificationReaderService : NotificationListenerService() {
 
             if (progress >= 100) {
                 delay(3000)
-                NotificationManagerCompat.from(this@NotificationReaderService).cancel(bridgeId)
+                ShizukuManager.cancelPlain(this@NotificationReaderService, bridgeId)
             }
         }
     }
@@ -887,7 +887,7 @@ class NotificationReaderService : NotificationListenerService() {
                             }
                             timeoutJobs.remove(logicalKey)?.cancel()
                             try {
-                                NotificationManagerCompat.from(this@NotificationReaderService).cancel(hyperId)
+                                ShizukuManager.cancelPlain(this@NotificationReaderService, hyperId)
                             } catch (_: Exception) {}
                             Log.d(
                                 TAG,
@@ -987,7 +987,7 @@ class NotificationReaderService : NotificationListenerService() {
                     cancelNotification(sourceKey)
                 }
                 try {
-                    NotificationManagerCompat.from(this@NotificationReaderService).cancel(island.id)
+                    ShizukuManager.cancelPlain(this@NotificationReaderService, island.id)
                 } catch (_: Exception) {}
                 cleanupCache(logicalKey)
             }
@@ -1099,7 +1099,7 @@ class NotificationReaderService : NotificationListenerService() {
                     current ?: return@withLock
                     Log.d(TAG, "${type.name} TIMEOUT bridgeId=$bridgeId logicalId=${originalKey.hashCode()}")
                     recordExpiredIsland(current)
-                    NotificationManagerCompat.from(this@NotificationReaderService).cancel(bridgeId)
+                    ShizukuManager.cancelPlain(this@NotificationReaderService, bridgeId)
                     cleanupCache(originalKey)
                 }
             }
@@ -1993,18 +1993,20 @@ class NotificationReaderService : NotificationListenerService() {
                     Log.d(TAG, "RECLASSIFIED ${oldIsland.type} -> $type, retiring bridgeId=${oldIsland.id}")
                     timeoutJobs.remove(oldLogicalId)?.cancel()
                     try {
-                        NotificationManagerCompat.from(this).cancel(oldIsland.id)
+                        ShizukuManager.cancelPlain(this, oldIsland.id)
                     } catch (_: Exception) {}
                     cleanupCache(oldLogicalId)
                 }
             }
 
-            // A progress refresh can still be in flight when the clock app ends its timer. Going on
-            // would cancel the pending removal and leave the island behind.
-            val removed = recentlyRemovedKeys[sbn.key]
-            if (type == NotificationType.TIMER && removed != null &&
-                NotificationLifecyclePolicy.isCurrentRemoval(sbn.key, sbn.postTime, sbn.key, removed.sourcePostTime)
-            ) {
+            // The source can go away while its update is still in flight. Going on would cancel the
+            // pending removal, or find none, and leave the island behind.
+            val followsSource = NotificationLifecyclePolicy.dismissesWithSource(type) ||
+                (matchedCustomTranslator?.behaviorOverride?.dismissWithOriginal
+                    ?: preferences.getAppIslandConfigSync(sbn.packageName)
+                        .mergeWith(preferences.getGlobalConfigSync()).dismissWithOriginal) == true
+            if (followsSource && wasSourceRemoved(sbn)) {
+                messageFamilyTracker.removeSource(sbn.key)
                 return
             }
 
@@ -2173,7 +2175,7 @@ class NotificationReaderService : NotificationListenerService() {
 
                 if (decision.cancelBeforeNotify || lockscreenStateChanged) {
                     internalBridgeReplacements.mark(bridgeIdToUse, effectiveKey, processingGeneration, System.currentTimeMillis())
-                    NotificationManagerCompat.from(this).cancel(previous?.id ?: bridgeIdToUse)
+                    ShizukuManager.cancelPlain(this, previous?.id ?: bridgeIdToUse)
                     if (previous != null && previous.id != bridgeIdToUse) {
                         reverseTranslations.remove(previous.id)
                     }
@@ -2182,7 +2184,7 @@ class NotificationReaderService : NotificationListenerService() {
                 if (!decision.onlyAlertOnce && !lockscreenStateChanged) {
                     ShizukuManager.notify(this, bridgeIdToUse, notification)
                 } else {
-                    NotificationManagerCompat.from(this).notify(bridgeIdToUse, notification)
+                    ShizukuManager.notifyPlain(this, bridgeIdToUse, notification)
                 }
 
                 expiredIslands.acceptNewGeneration(
@@ -2215,6 +2217,8 @@ class NotificationReaderService : NotificationListenerService() {
                     customTranslatorShowOnLockscreen = matchedCustomTranslator?.behaviorOverride?.showOnLockscreen == true,
                     sourceSbn = sbn
                 )
+                if (followsSource && retireIfSourceRemoved(effectiveKey, sbn)) return
+                enforceIslandLimit(effectiveKey)
                 updatePermanentIsland()
                 if (previous == null) {
                     DiagnosticsStore.record(type.name, "posted", sbn.packageName, "live-update")
@@ -2385,7 +2389,7 @@ class NotificationReaderService : NotificationListenerService() {
                 if (oldBridgeId != bridgeIdToUse) {
                     internalBridgeReplacements.mark(bridgeIdToUse, effectiveKey, processingGeneration, System.currentTimeMillis())
                 }
-                NotificationManagerCompat.from(this).cancel(oldBridgeId)
+                ShizukuManager.cancelPlain(this, oldBridgeId)
                 if (previous != null && previous.id != bridgeIdToUse) {
                     reverseTranslations.remove(previous.id)
                 }
@@ -2441,6 +2445,8 @@ class NotificationReaderService : NotificationListenerService() {
                 customTranslatorShowOnLockscreen = matchedCustomTranslator?.behaviorOverride?.showOnLockscreen == true,
                 sourceSbn = sbn
             )
+            if (followsSource && retireIfSourceRemoved(effectiveKey, sbn)) return
+            enforceIslandLimit(effectiveKey)
             updatePermanentIsland()
             if (previous == null) {
                 DiagnosticsStore.record(type.name, "posted", sbn.packageName, "island")
@@ -2464,6 +2470,31 @@ class NotificationReaderService : NotificationListenerService() {
         } catch (e: Exception) {
             Log.e(TAG, "💥 Error processing standard notification", e)
         }
+    }
+
+    private fun wasSourceRemoved(sbn: StatusBarNotification): Boolean {
+        val removed = recentlyRemovedKeys[sbn.key] ?: return false
+        return NotificationLifecyclePolicy.isCurrentRemoval(sbn.key, sbn.postTime, sbn.key, removed.sourcePostTime)
+    }
+
+    /**
+     * onNotificationRemoved only schedules a removal for an island it can already see. This covers a
+     * source that went away between the check before translating and the island being registered.
+     */
+    private fun retireIfSourceRemoved(logicalKey: String, sbn: StatusBarNotification): Boolean {
+        if (!wasSourceRemoved(sbn) || messageFamilyTracker.sourceCount(logicalKey) > 0) return false
+        val island = activeIslands[logicalKey] ?: return false
+        ShizukuManager.cancelPlain(this, island.id)
+        cleanupCache(logicalKey)
+        return true
+    }
+
+    /** Android drops what an app posts past its notification limit, and that would include the pill. */
+    private fun enforceIslandLimit(newKey: String) {
+        val key = IslandLimitPolicy.toEvict(activeIslands.toMap(), newKey, MAX_ISLANDS) ?: return
+        val island = activeIslands[key] ?: return
+        ShizukuManager.cancelPlain(this, island.id)
+        cleanupCache(key)
     }
 
     private fun downloadSignals(sbn: StatusBarNotification, title: String, text: String): DownloadNotificationClassifier.Signals {
@@ -2578,7 +2609,7 @@ class NotificationReaderService : NotificationListenerService() {
         removalJobs.remove(callId)?.cancel()
         activeTranslations[callId]?.let { bridgeId ->
             try {
-                NotificationManagerCompat.from(this).cancel(bridgeId)
+                ShizukuManager.cancelPlain(this, bridgeId)
             } catch (_: Exception) {}
         }
         if (activeIslands.containsKey(callId)) {
@@ -2611,7 +2642,7 @@ class NotificationReaderService : NotificationListenerService() {
         if (previous?.type == NotificationType.CALL) {
             activeTranslations[logicalKey]?.let { bridgeId ->
                 try {
-                    NotificationManagerCompat.from(this).cancel(bridgeId)
+                    ShizukuManager.cancelPlain(this, bridgeId)
                 } catch (_: Exception) {}
             }
             cleanupCache(logicalKey, preserveCallSession = true)
@@ -2807,11 +2838,8 @@ class NotificationReaderService : NotificationListenerService() {
         if (!shouldAlertOnce) {
             ShizukuManager.notifyWithCancel(this, bridgeId, notification)
         } else {
-            NotificationManagerCompat.from(this).notify(bridgeId, notification)
+            ShizukuManager.notifyPlain(this, bridgeId, notification)
         }
-
-        activeTranslations[sbn.key] = bridgeId
-        reverseTranslations[bridgeId] = sbn.key
     }
 
     // =========================================================================
@@ -2889,7 +2917,7 @@ class NotificationReaderService : NotificationListenerService() {
                 return
             }
             IslandLimitMode.MOST_RECENT -> {
-                NotificationManagerCompat.from(this).cancel(oldest.value.id)
+                ShizukuManager.cancelPlain(this, oldest.value.id)
                 cleanupCache(oldest.key)
             }
             IslandLimitMode.PRIORITY -> {
@@ -2922,7 +2950,7 @@ class NotificationReaderService : NotificationListenerService() {
                     if (newPriority <= lowestPriority) {
                         // The new notification has equal or higher priority than the lowest existing one.
                         // Remove the lowest priority existing notification.
-                        NotificationManagerCompat.from(this).cancel(lowestPriorityIsland.value.id)
+                        ShizukuManager.cancelPlain(this, lowestPriorityIsland.value.id)
                         cleanupCache(lowestPriorityIsland.key)
                     } else {
                         // The new notification has lower priority than all existing ones. Do nothing, which will ignore it.
@@ -3126,15 +3154,18 @@ class NotificationReaderService : NotificationListenerService() {
                     }
                 }
 
-                for (key in keysToRemove) {
-                    Log.d(TAG, "Sync: Found stuck notification $key, removing.")
-                    val hyperId = activeTranslations[key]
-                    if (hyperId != null) {
-                        try {
-                            NotificationManagerCompat.from(this@NotificationReaderService).cancel(hyperId)
-                        } catch (_: Exception) {}
+                if (keysToRemove.isNotEmpty()) notificationLifecycleMutex.withLock {
+                    // The list above is already old: an island posted since then is not stuck.
+                    val liveKeys = activeNotificationsOrNull()?.map { it.key }?.toSet() ?: return@withLock
+                    for (key in keysToRemove) {
+                        val island = activeIslands[key] ?: continue
+                        if (island.sourceKey in liveKeys ||
+                            sourceToLogicalKeys.any { it.value == key && it.key in liveKeys }
+                        ) continue
+                        Log.d(TAG, "Sync: Found stuck notification $key, removing.")
+                        ShizukuManager.cancelPlain(this@NotificationReaderService, island.id)
+                        cleanupCache(key)
                     }
-                    cleanupCache(key)
                 }
 
                 // Bridged notifications we no longer track (e.g. left over from a service restart)
@@ -3165,7 +3196,7 @@ class NotificationReaderService : NotificationListenerService() {
                     if (System.currentTimeMillis() - sbn.postTime < 5000) continue
                     Log.d(TAG, "Sync: Reaping orphan bridge notification $id")
                     try {
-                        NotificationManagerCompat.from(this@NotificationReaderService).cancel(id)
+                        ShizukuManager.cancelPlain(this@NotificationReaderService, id)
                     } catch (_: Exception) {}
                 }
 

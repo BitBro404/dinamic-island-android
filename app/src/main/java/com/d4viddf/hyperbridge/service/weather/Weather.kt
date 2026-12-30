@@ -3,10 +3,12 @@ package com.d4viddf.hyperbridge.service.weather
 import com.d4viddf.hyperbridge.R
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.LocalDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -18,6 +20,8 @@ enum class WeatherKind(val emoji: String, val labelRes: Int) {
     RAIN("🌧️", R.string.weather_rain),
     SNOW("❄️", R.string.weather_snow),
     STORM("⛈️", R.string.weather_storm);
+
+    fun emojiAt(isDay: Boolean): String = if (this == CLEAR && !isDay) "🌙" else emoji
 
     companion object {
         /** WMO codes, as documented by Open-Meteo. */
@@ -33,6 +37,9 @@ enum class WeatherKind(val emoji: String, val labelRes: Int) {
     }
 }
 
+/** [time] is the local time at the forecast's location. */
+data class HourForecast(val time: LocalDateTime, val temperature: Int, val emoji: String)
+
 data class Weather(
     val temperature: Int,
     val kind: WeatherKind,
@@ -40,9 +47,14 @@ data class Weather(
     val max: Int,
     val min: Int,
     val rainPercent: Int?,
-    val city: String?
+    val city: String?,
+    val hours: List<HourForecast> = emptyList()
 ) {
-    val emoji: String get() = if (kind == WeatherKind.CLEAR && !isDay) "🌙" else kind.emoji
+    val emoji: String get() = kind.emojiAt(isDay)
+
+    /** The data can be hours old, so hours already gone are dropped here. */
+    fun nextHours(now: LocalDateTime, count: Int): List<HourForecast> =
+        hours.filter { it.time > now }.take(count)
 
     companion object {
         /** Two decimals is about 1 km: enough for weather, and all that ever leaves the phone. */
@@ -51,6 +63,7 @@ data class Weather(
             "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
                 "&current=temperature_2m,weather_code,is_day" +
                 "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+                "&hourly=temperature_2m,weather_code,is_day&forecast_hours=12" +
                 "&forecast_days=1&timezone=auto",
             latitude, longitude
         )
@@ -67,9 +80,22 @@ data class Weather(
                 max = today("temperature_2m_max")!!,
                 min = today("temperature_2m_min")!!,
                 rainPercent = today("precipitation_probability_max"),
-                city = city
+                city = city,
+                hours = runCatching { parseHours(root.getValue("hourly").jsonObject) }.getOrDefault(emptyList())
             )
         }.getOrNull()
+
+        private fun parseHours(hourly: JsonObject): List<HourForecast> {
+            fun column(key: String) = hourly.getValue(key).jsonArray
+            return column("time").mapIndexedNotNull { i, time ->
+                HourForecast(
+                    time = LocalDateTime.parse(time.jsonPrimitive.content),
+                    temperature = column("temperature_2m")[i].rounded() ?: return@mapIndexedNotNull null,
+                    emoji = WeatherKind.fromCode(column("weather_code")[i].rounded() ?: return@mapIndexedNotNull null)
+                        .emojiAt(column("is_day")[i].rounded() != 0)
+                )
+            }
+        }
 
         private fun JsonElement.rounded(): Int? = jsonPrimitive.doubleOrNull?.roundToInt()
     }

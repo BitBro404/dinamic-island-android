@@ -77,7 +77,7 @@ class ScreenRecordingSessionTrackerTest {
     fun recordingUsesImmediateSourceLifecycleAndCannotMirrorSource() {
         assertTrue(NotificationLifecyclePolicy.dismissesWithSource(NotificationType.SCREEN_RECORDING))
         assertFalse(NotificationLifecyclePolicy.canIntentionallyMirrorSource(NotificationType.SCREEN_RECORDING))
-        assertFalse(NotificationLifecyclePolicy.dismissesWithSource(NotificationType.TIMER))
+        assertTrue(NotificationLifecyclePolicy.dismissesWithSource(NotificationType.TIMER))
         assertTrue(NotificationLifecyclePolicy.canIntentionallyMirrorSource(NotificationType.STANDARD))
     }
 

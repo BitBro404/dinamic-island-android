@@ -85,8 +85,13 @@ class ChargingTranslator(
             title = title,
             content = content(state),
             pictureKey = PIC_BOLT,
-            appPkg = PIC_BADGE_BLANK
+            appPkg = PIC_BADGE_BLANK,
+            titleColor = if (theme == null) WHITE else null,
+            titleColorDark = if (theme == null) WHITE else null,
+            contentColor = if (theme == null) GREY else null,
+            contentColorDark = if (theme == null) GREY else null
         )
+        builder.blackCard(theme)
         if (design.showExpandedProgressBar) {
             builder.setProgressBar(state.percent, color)
         }

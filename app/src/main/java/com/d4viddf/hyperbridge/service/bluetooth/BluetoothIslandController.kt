@@ -12,21 +12,9 @@ import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
-import com.d4viddf.hyperbridge.models.HyperIslandData
-import com.d4viddf.hyperbridge.service.BridgeNotificationChannels
-import com.d4viddf.hyperbridge.service.translators.BaseTranslator
-import com.d4viddf.hyperbridge.util.ShizukuManager
-import com.d4viddf.hyperbridge.util.emojiBitmap
-import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
-import io.github.d4viddf.hyperisland_kit.HyperPicture
-import io.github.d4viddf.hyperisland_kit.models.ImageTextInfoLeft
-import io.github.d4viddf.hyperisland_kit.models.ImageTextInfoRight
-import io.github.d4viddf.hyperisland_kit.models.PicInfo
-import io.github.d4viddf.hyperisland_kit.models.TextInfo
+import com.d4viddf.hyperbridge.service.BriefIsland
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,15 +24,18 @@ import kotlinx.coroutines.launch
 /** Short island with the battery of earphones or a watch when they connect. */
 @SuppressLint("MissingPermission")
 class BluetoothIslandController(
-    context: Context,
+    private val context: Context,
     private val scope: CoroutineScope,
     private val preferences: AppPreferences,
-    private val onIslandActiveChanged: (Boolean) -> Unit
-) : BaseTranslator(context) {
+    onIslandActiveChanged: (Boolean) -> Unit
+) {
+    private val island = BriefIsland(context, scope, BUSINESS) { active ->
+        if (!active) shownAddress = null
+        onIslandActiveChanged(active)
+    }
     private val announcements = BluetoothAnnouncements()
     private var registered = false
     private var pending: Job? = null
-    private var hideJob: Job? = null
     private var shownAddress: String? = null
 
     private val receiver = object : BroadcastReceiver() {
@@ -73,8 +64,7 @@ class BluetoothIslandController(
         if (registered) runCatching { context.unregisterReceiver(receiver) }
         registered = false
         pending?.cancel()
-        hideJob?.cancel()
-        hide()
+        island.hide()
     }
 
     private fun register() {
@@ -100,65 +90,14 @@ class BluetoothIslandController(
         val name = device.alias ?: device.name ?: return
         val detail = battery?.let { context.getString(R.string.bluetooth_island_battery, it) }
             ?: context.getString(R.string.bluetooth_island_connected)
-        val data = build(name, detail, battery, kind)
-        val notification = NotificationCompat.Builder(context, BridgeNotificationChannels.ACTIVE)
-            .setSmallIcon(R.drawable.ic_toggle_bluetooth)
-            .setContentTitle(name)
-            .setContentText(detail)
-            .setSilent(true)
-            .setTimeoutAfter(VISIBLE_MS)
-            .addExtras(data.resources)
-            .build()
-        notification.extras.putString("miui.focus.param", data.jsonParam)
         shownAddress = device.address
-        onIslandActiveChanged(true)
-        ShizukuManager.notify(context, NOTIFICATION_ID, notification)
-        hideJob?.cancel()
-        hideJob = scope.launch {
-            delay(VISIBLE_MS)
-            hide()
-        }
-    }
-
-    private fun build(name: String, detail: String, battery: Int?, kind: BluetoothKind): HyperIslandData {
-        val color = if (battery != null && battery <= LOW_BATTERY) RED else GREEN
-        val builder = HyperIslandNotification.Builder(context, BUSINESS, name)
-        builder.setEnableFloat(false)
-        builder.setIslandFirstFloat(false)
-        builder.setShowNotification(false)
-        builder.setIslandConfig(timeout = (VISIBLE_MS / 1000).toInt(), dismissible = true, highlightColor = color)
-        builder.addPicture(HyperPicture(PIC, emojiBitmap(kind.emoji)))
-        builder.addPicture(getTransparentPicture(PIC_BADGE_BLANK))
-        builder.setChatInfo(title = name, content = detail, pictureKey = PIC, appPkg = PIC_BADGE_BLANK)
-        if (battery != null) {
-            builder.setBigIslandProgressCircle(PIC, "$battery%", battery, color, true)
-        } else {
-            builder.setBigIslandInfo(
-                left = ImageTextInfoLeft(1, PicInfo(1, PIC), TextInfo("", "")),
-                right = ImageTextInfoRight(type = 2, textInfo = TextInfo(detail, ""))
-            )
-        }
-        builder.setSmallIsland(PIC)
-        return HyperIslandData(builder.buildResourceBundle(), builder.buildJsonParam())
-    }
-
-    private fun hide() {
-        if (shownAddress == null) return
-        shownAddress = null
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
-        onIslandActiveChanged(false)
+        island.show(kind.emoji, name, detail, battery)
     }
 
     companion object {
         private const val BUSINESS = "hyperbridge_bluetooth"
         val NOTIFICATION_ID = BUSINESS.hashCode()
-        private const val PIC = "bluetooth_icon"
-        private const val PIC_BADGE_BLANK = "bluetooth_badge_blank"
-        private const val GREEN = "#34C759"
-        private const val RED = "#FF3B30"
-        private const val LOW_BATTERY = 20
         private const val SETTLE_MS = 2_000L
-        private const val VISIBLE_MS = 6_000L
 
         // Hidden constants of BluetoothDevice, stable since Android 8.
         private const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"

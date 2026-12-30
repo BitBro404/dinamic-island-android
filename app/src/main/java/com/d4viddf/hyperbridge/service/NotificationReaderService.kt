@@ -15,6 +15,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.PowerManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -86,12 +87,14 @@ import com.d4viddf.hyperbridge.service.translators.ScreenRecordingTranslator
 import com.d4viddf.hyperbridge.service.translators.TextPercentageExtractor
 import com.d4viddf.hyperbridge.service.translators.StandardTranslator
 import com.d4viddf.hyperbridge.service.translators.SystemUpdateTranslator
+import com.d4viddf.hyperbridge.service.timer.SourceTimer
 import com.d4viddf.hyperbridge.service.translators.TimerTranslator
 import com.d4viddf.hyperbridge.service.translators.TranslatorRegistry
 import com.d4viddf.hyperbridge.service.translators.WidgetTranslator
 import com.d4viddf.hyperbridge.service.updater.SystemUpdateTimeoutPolicy
 import com.d4viddf.hyperbridge.service.updater.SystemUpdaterClassifier
 import com.d4viddf.hyperbridge.service.vpn.VpnIslandController
+import com.d4viddf.hyperbridge.service.battery.LowBatteryIslandController
 import com.d4viddf.hyperbridge.service.bluetooth.BluetoothIslandController
 import com.d4viddf.hyperbridge.service.charging.ChargingIslandController
 import com.d4viddf.hyperbridge.service.payment.PaymentIslandController
@@ -190,6 +193,8 @@ class NotificationReaderService : NotificationListenerService() {
     private lateinit var chargingIslandController: ChargingIslandController
     @Volatile private var bluetoothIslandActive = false
     private lateinit var bluetoothIslandController: BluetoothIslandController
+    @Volatile private var lowBatteryIslandActive = false
+    private lateinit var lowBatteryIslandController: LowBatteryIslandController
     @Volatile private var paymentIslandActive = false
     private lateinit var paymentIslandController: PaymentIslandController
     @Volatile private var debuggingIslandActive = false
@@ -460,6 +465,11 @@ class NotificationReaderService : NotificationListenerService() {
             updatePermanentIsland()
         }
         bluetoothIslandController.start()
+        lowBatteryIslandController = LowBatteryIslandController(this, serviceScope) { active ->
+            lowBatteryIslandActive = active
+            updatePermanentIsland()
+        }
+        lowBatteryIslandController.start()
         paymentIslandController = PaymentIslandController(this, serviceScope) { active ->
             paymentIslandActive = active
             updatePermanentIsland()
@@ -1073,6 +1083,23 @@ class NotificationReaderService : NotificationListenerService() {
         }
     }
 
+    /** The digits run on their own, but HyperOS only moves the countdown's bar when it is posted again. */
+    private fun refreshTimerProgress(logicalKey: String, sbn: StatusBarNotification) {
+        val timer = TimerTranslator.sourceTimer(sbn, System.currentTimeMillis())
+        val total = timer.total ?: return
+        if (timer.isPaused) return
+        val job = serviceScope.launch {
+            do {
+                delay((total / 50).coerceIn(2_000L, 30_000L))
+            } while (getSystemService(PowerManager::class.java)?.isInteractive != true)
+            if (System.currentTimeMillis() >= timer.at || !activeIslands.containsKey(logicalKey)) return@launch
+            val latest = runCatching { activeNotifications?.firstOrNull { it.key == sbn.key } }.getOrNull() ?: return@launch
+            enqueueSourceNotification(latest)
+        }
+        mediaProgressJobs[logicalKey] = job
+        job.invokeOnCompletion { mediaProgressJobs.remove(logicalKey, job) }
+    }
+
     private fun monitorMediaProgress(
         logicalKey: String,
         sbn: StatusBarNotification
@@ -1240,7 +1267,7 @@ class NotificationReaderService : NotificationListenerService() {
 
     private fun logStateChange(isLandscape: Boolean) {
         val orientation = if (isLandscape) "Landscape" else "Portrait"
-        val isIslandExhibited = activeIslands.isNotEmpty() || activeWidgets.isNotEmpty() || vpnIslandActive || chargingIslandActive || paymentIslandActive || bluetoothIslandActive || debuggingIslandActive || privacyIndicatorIslandActive || systemToggleIslandActive || nativeIslands.hasFresh() || permanentIslandManager.isIslandActive()
+        val isIslandExhibited = activeIslands.isNotEmpty() || activeWidgets.isNotEmpty() || vpnIslandActive || chargingIslandActive || paymentIslandActive || bluetoothIslandActive || lowBatteryIslandActive || debuggingIslandActive || privacyIndicatorIslandActive || systemToggleIslandActive || nativeIslands.hasFresh() || permanentIslandManager.isIslandActive()
         val islandState = if (isIslandExhibited) "Showing Island" else "No Island"
         Log.d(TAG, "State: $orientation | $islandState")
     }
@@ -1347,7 +1374,8 @@ class NotificationReaderService : NotificationListenerService() {
     private fun controllerIslandCount(): Int =
         (if (vpnIslandActive) 1 else 0) + (if (chargingIslandActive) 1 else 0) + (if (debuggingIslandActive) 1 else 0) +
             (if (privacyIndicatorIslandActive) 1 else 0) + (if (systemToggleIslandActive) 1 else 0) + (if (paymentIslandActive) 1 else 0) +
-            (if (bluetoothIslandActive) 1 else 0)
+            (if (bluetoothIslandActive) 1 else 0) +
+            (if (lowBatteryIslandActive) 1 else 0)
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -1934,6 +1962,15 @@ class NotificationReaderService : NotificationListenerService() {
                 }
             }
 
+            // A progress refresh can still be in flight when the clock app ends its timer. Going on
+            // would cancel the pending removal and leave the island behind.
+            val removed = recentlyRemovedKeys[sbn.key]
+            if (type == NotificationType.TIMER && removed != null &&
+                NotificationLifecyclePolicy.isCurrentRemoval(sbn.key, sbn.postTime, sbn.key, removed.sourcePostTime)
+            ) {
+                return
+            }
+
             sourceToLogicalKeys[sbn.key] = effectiveKey
             removalJobs[effectiveKey]?.cancel()
             removalJobs.remove(effectiveKey)
@@ -2242,7 +2279,7 @@ class NotificationReaderService : NotificationListenerService() {
                     val navLayout = getEffectiveNav(sbn.packageName)
                     navTranslator.translate(sbn, picKey, finalConfig, navLayout.first, navLayout.second, activeTheme)
                 }
-                NotificationType.TIMER -> timerTranslator.translate(sbn, picKey, finalConfig, activeTheme)
+                NotificationType.TIMER -> timerTranslator.translate(sbn, picKey, finalConfig, activeTheme, isUpdate)
                 NotificationType.PROGRESS -> progressTranslator.translate(sbn, effectiveTitle, picKey, finalConfig, activeTheme, isUpdate)
                 NotificationType.DOWNLOAD -> downloadTranslator.translate(sbn, effectiveTitle, picKey, finalConfig, activeTheme, isUpdate)
                 NotificationType.MEDIA -> mediaTranslator.translate(sbn, picKey, finalConfig)
@@ -2385,6 +2422,7 @@ class NotificationReaderService : NotificationListenerService() {
                 forceLifecycleTimeout = isSavedScreenRecording
             )
             monitorMediaProgress(effectiveKey, sbn)
+            if (type == NotificationType.TIMER) refreshTimerProgress(effectiveKey, sbn)
 
         } catch (e: Exception) {
             Log.e(TAG, "💥 Error processing standard notification", e)
@@ -2584,7 +2622,8 @@ class NotificationReaderService : NotificationListenerService() {
         val template = extras.getString(Notification.EXTRA_TEMPLATE) ?: ""
         val isCall = callClassifier.classify(buildCallSignals(sbn)).isCall
         val isNav = n.category == Notification.CATEGORY_NAVIGATION || sbn.packageName.let { it.contains("maps") || it.contains("waze") }
-        val isTimer = (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || n.category == Notification.CATEGORY_ALARM) && n.`when` > 0
+        val isTimer = (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || n.category == Notification.CATEGORY_ALARM) && n.`when` > 0 ||
+                SourceTimer.isClockTimer(sbn.packageName, extras.getString("miui.focus.param"))
         val isMedia = template.contains("MediaStyle") || n.category == Notification.CATEGORY_TRANSPORT
         // EXTRA_TEMPLATE holds the binary class name ("android.app.Notification$MessagingStyle");
         // the old dotted equality never matched, so MessagingStyle without a msg category fell
@@ -3073,6 +3112,7 @@ class NotificationReaderService : NotificationListenerService() {
                     if (id == ChargingIslandController.NOTIFICATION_ID) continue
                     if (id == PaymentIslandController.NOTIFICATION_ID) continue
                     if (id == BluetoothIslandController.NOTIFICATION_ID) continue
+                    if (id == LowBatteryIslandController.NOTIFICATION_ID) continue
                     if (id == ChargingIslandController.LOCKSCREEN_NOTIFICATION_ID) continue
                     if (id == DebuggingIslandController.NOTIFICATION_ID) continue
                     if (id == PrivacyIndicatorIslandController.NOTIFICATION_ID) continue
@@ -3122,6 +3162,7 @@ class NotificationReaderService : NotificationListenerService() {
         if (::chargingIslandController.isInitialized) chargingIslandController.stop()
         if (::paymentIslandController.isInitialized) paymentIslandController.stop()
         if (::bluetoothIslandController.isInitialized) bluetoothIslandController.stop()
+        if (::lowBatteryIslandController.isInitialized) lowBatteryIslandController.stop()
         if (::debuggingIslandController.isInitialized) debuggingIslandController.stop()
         if (::privacyIndicatorIslandController.isInitialized) privacyIndicatorIslandController.stop()
         if (::systemToggleIslandController.isInitialized) systemToggleIslandController.stop()

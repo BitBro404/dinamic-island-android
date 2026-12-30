@@ -45,6 +45,7 @@ import com.d4viddf.hyperbridge.service.visual.NotificationVisualSource
 import com.d4viddf.hyperbridge.service.visual.PixelBounds
 import com.d4viddf.hyperbridge.service.visual.ResolvedNotificationVisual
 import com.d4viddf.hyperbridge.ui.screens.theme.getShapeFromId
+import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
 import io.github.d4viddf.hyperisland_kit.HyperAction
 import io.github.d4viddf.hyperisland_kit.HyperPicture
 import java.util.concurrent.ConcurrentHashMap
@@ -62,6 +63,18 @@ abstract class BaseTranslator(
 ) {
 
     enum class ActionDisplayMode { TEXT, ICON, BOTH }
+
+    protected companion object {
+        const val BLACK = "#000000"
+        const val WHITE = "#FFFFFF"
+        const val GREY = "#8E8E93"
+        const val BUTTON_GREY = "#2C2C2E"
+    }
+
+    /** iPhone-like black card. A theme keeps its own look. Pair it with light text colors. */
+    protected fun HyperIslandNotification.blackCard(theme: HyperTheme?) {
+        if (theme == null) setBackground(picKey = null, color = BLACK, type = 1)
+    }
 
     /** Stable across source-notification replacements because picKey is derived from bridgeId. */
     protected fun stableBusinessId(picKey: String): String = "bridge_${picKey.removePrefix("pic_")}"
@@ -344,12 +357,13 @@ abstract class BaseTranslator(
         config: com.d4viddf.hyperbridge.models.IslandConfig,
         theme: HyperTheme? = null,
         mode: ActionDisplayMode = ActionDisplayMode.BOTH,
-        includeSmartActions: Boolean = false
+        includeSmartActions: Boolean = false,
+        actions: Array<Notification.Action> = sbn.notification.actions ?: emptyArray(),
+        plainButtonColor: String = "#007AFF"
     ): List<BridgeAction> {
         val bridgeActions = mutableListOf<BridgeAction>()
         // No early return on a missing actions array: an OTP SMS usually has zero native actions
         // and Smart Actions still have to get a chance to add theirs.
-        val actions = sbn.notification.actions ?: emptyArray()
 
         val defaultActionBg = if (theme != null) {
             try {
@@ -358,7 +372,7 @@ abstract class BaseTranslator(
                 hex.toColorInt()
             } catch (e: Exception) { "#007AFF".toColorInt() }
         } else {
-            "#007AFF".toColorInt()
+            plainButtonColor.toColorInt()
         }
 
         actions.forEachIndexed { index, androidAction ->

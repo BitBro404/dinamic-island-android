@@ -107,8 +107,13 @@ class CallTranslator(
             pictureKey = picKey,
             actionKeys = actionKeys,
             appPkg = sbn.packageName,
-            timer = timerInfo
+            timer = timerInfo,
+            titleColor = if (theme == null) WHITE else null,
+            titleColorDark = if (theme == null) WHITE else null,
+            contentColor = if (theme == null) GREY else null,
+            contentColorDark = if (theme == null) GREY else null
         )
+        builder.blackCard(theme)
 
         builder.setSmallIsland(picKey)
 

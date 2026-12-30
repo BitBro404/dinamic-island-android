@@ -7,7 +7,7 @@ import com.d4viddf.hyperbridge.models.NotificationType
  * one hour since the SystemUI update Xiaomi shipped in January (#168). That is what made the call
  * Island vanish an hour into a long WhatsApp video call.
  *
- * Calls and navigation are already excluded from Hyper Bridge's own auto-hide and end when their
+ * Calls, navigation and timers are already excluded from Hyper Bridge's own auto-hide and end when their
  * source notification goes away, so they declare the same one-day value the permanent and VPN
  * Islands use ([VpnTranslator.PERSISTENT_ISLAND_TIMEOUT_MILLIS]). Every other type keeps whatever
  * its translator passes today.
@@ -17,6 +17,7 @@ object IslandLifetimePolicy {
 
     fun sourceOwnedTimeout(type: NotificationType): Int? = when (type) {
         NotificationType.CALL,
+        NotificationType.TIMER,
         NotificationType.NAVIGATION -> SOURCE_OWNED_ISLAND_TIMEOUT
         else -> null
     }

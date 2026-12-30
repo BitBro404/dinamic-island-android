@@ -110,7 +110,7 @@ Referencias funcionales, sin copiar código ni recursos: Material Capsule (`com.
 
 ## Siguiente paso
 
-El usuario prueba en el teléfono: carga al enchufar, batería de audífonos o reloj, panel (se abre al tocar la tarjeta expandida del clima) y color de llamadas y temporizador.
+El usuario prueba la tercera versión en el teléfono (tareas 8 a 15). Sin commit.
 
 ## Hallazgo: la píldora no respondía a toques
 
@@ -119,3 +119,30 @@ HyperOS marca como temporal (`tempShow`) toda isla añadida con `islandProperty 
 El panel muestra además los audífonos y relojes conectados con su batería (`BluetoothIslandController.connectedDevices`), leída con métodos ocultos de Android. Confirmado por el usuario.
 
 Confirmado por el usuario: tarjeta del clima al tocar la píldora, isla de carga, batería de audífonos, controles del panel y toque tras desbloquear. Pendiente de una ocasión real: color de llamada y temporizador, y compra con Wallet.
+
+## Tercera versión (aprobada, escrita e instalada; falta la prueba del usuario)
+
+Sin dependencias, cambios de base de datos ni permisos que el usuario deba conceder. Nuevo en el manifiesto: `SET_ALARM`, que Android concede solo.
+
+- [~] 8. Fondo negro en llamadas, temporizador, mensajes, carga y audífonos, solo si no hay un tema activo (`CallTranslator`, `TimerTranslator`, `MessageTranslator`, `ChargingTranslator`, `BluetoothIslandController`)
+- [~] 9. Cronómetro con tiempo en vivo (`setBigIslandCountUp`) en vez de un texto fijo; respetar la duración configurada, que hoy pisa el segundo `setIslandConfig`
+- [~] 10. Mensajes: botones en cápsula gris
+- [~] 11. Panel: se abre creciendo desde la isla y se cierra deslizando hacia arriba; respeta "quitar animaciones"
+- [~] 12. Panel: pronóstico de las próximas horas (`hourly` de Open-Meteo, misma conexión)
+- [~] 13. Panel: música con título y botones anterior, pausa y siguiente (`MediaSessionManager` con el acceso a notificaciones ya concedido)
+- [~] 14. Panel: temporizadores rápidos de 5, 10 y 30 minutos en la app Reloj
+- [~] 15. Aviso breve de batería baja al 20 % y al 10 %, una vez por nivel y sin estar cargando
+
+Pruebas unitarias: lectura de las horas (12) y regla de avisos (15). El resto lo confirma el usuario en el teléfono.
+Riesgos: HyperOS puede ignorar el fondo en algún tipo de isla; la app Reloj de Xiaomi puede no aceptar el temporizador directo (14).
+Fuera: cerrar apps (necesita Shizuku) y rediseñar la isla de música, que dibuja HyperOS.
+
+Notas de la tercera versión: los mensajes solo usan fondo negro con el sistema en modo oscuro, porque su plantilla no permite elegir el color del texto. `BriefIsland` es la isla breve que comparten Bluetooth y batería baja.
+
+Corrección tras la prueba del usuario: la cuenta atrás desaparecía a los 10 s porque la tarea 9 pasaba `config.timeout` a HyperOS. Los temporizadores usan ahora la duración de un día, como las llamadas, y terminan con su aviso original. `SourceTimer` lee del `miui.focus.param` del Reloj la duración total y la pausa; la tarjeta lleva barra de progreso, refrescada cada 2 a 30 s con la pantalla encendida.
+
+Corrección: al detener la cuenta atrás en el Reloj, un refresco de la barra en curso cancelaba la retirada pendiente y la isla quedaba hasta la limpieza periódica (13 s medidos). Ahora se descarta el refresco de un temporizador ya retirado, y los temporizadores siempre terminan con su aviso original. Confirmado por el usuario en el teléfono.
+
+Añadido a petición del usuario: botones de pausar o reanudar y cancelar en la tarjeta del temporizador y del cronómetro. Salen de `miui.focus.actions` del Reloj, porque el aviso estándar solo trae "Detener"; con otras apps se usan los botones estándar.
+
+Corrección: en pausa, el Reloj retira `showChronometer`, y el aviso se clasificaba como STANDARD (isla de 10 s con el botón "Detener"). Ahora se reconoce por `timerType` en `miui.focus.param`. El usuario confirmó pausar y reanudar en la cuenta atrás y el cronómetro.

@@ -26,6 +26,8 @@
 
     <!-- Name and battery of earphones or a watch when they connect. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Quick timers in the panel, started in the clock app. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Brightness slider in the quick panel. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
@@ -130,7 +132,7 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:taskAffinity=""
-            android:theme="@style/Theme.HyperBridge.Transparent" />
+            android:theme="@style/Theme.HyperBridge.Panel" />
 
         <activity
             android:name=".ui.screens.theme.ThemeInstallerActivity"

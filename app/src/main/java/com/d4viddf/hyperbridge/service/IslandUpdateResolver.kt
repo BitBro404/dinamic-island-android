@@ -187,6 +187,7 @@ object NotificationLifecyclePolicy {
         NotificationType.CALL,
         NotificationType.MEDIA,
         NotificationType.NAVIGATION,
+        NotificationType.TIMER,
         NotificationType.SCREEN_RECORDING -> true
         else -> false
     }

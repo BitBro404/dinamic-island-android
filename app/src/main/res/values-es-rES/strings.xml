@@ -2094,4 +2094,13 @@
     <string name="panel_allow_brightness">Permitir control de brillo</string>
     <string name="panel_memory">%1$s de %2$s de memoria disponible</string>
     <string name="panel_open">Abrir panel</string>
+    <string name="low_battery_title">Batería baja</string>
+    <string name="low_battery_detail">Queda %1$d%%</string>
+    <string name="panel_music_previous">Anterior</string>
+    <string name="panel_music_play">Reproducir</string>
+    <string name="panel_music_pause">Pausar</string>
+    <string name="panel_music_next">Siguiente</string>
+    <string name="panel_timer_minutes">%1$d min</string>
+    <string name="panel_timer_failed">La app de reloj no aceptó el temporizador</string>
+    <string name="panel_timer_start">Iniciar un temporizador de %1$d minutos</string>
 </resources>

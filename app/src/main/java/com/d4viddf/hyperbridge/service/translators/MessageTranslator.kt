@@ -2,6 +2,7 @@ package com.d4viddf.hyperbridge.service.translators
 
 import android.app.Notification
 import android.content.Context
+import android.content.res.Configuration
 import android.service.notification.StatusBarNotification
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.theme.ThemeRepository
@@ -77,6 +78,10 @@ class MessageTranslator(
             content = displayContent
         )
 
+        // This template has no text color, so on a light system it would be black on black.
+        val isNight = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        if (isNight) builder.blackCard(theme)
+
         // Island Layout
         if (isMedia) {
             builder.setBigIslandInfo(left = ImageTextInfoLeft(1, PicInfo(1, picKey), TextInfo("", "")))
@@ -92,7 +97,7 @@ class MessageTranslator(
         // Add Actions
         if (bridgeActions.isNotEmpty()) {
             // [FIX] Specific configuration for Shade Text Buttons:
-            // 1. actionBgColor = null -> Transparent Background
+            // 1. actionBgColor = grey capsule, or transparent when a theme is active
             // 2. titleColor = "#FFFFFF" -> White Text (Neutral/No Color)
             val textActions = bridgeActions.map { it.action }.map { original ->
                 HyperAction(
@@ -101,7 +106,7 @@ class MessageTranslator(
                     icon = original.icon,
                     pendingIntent = original.pendingIntent,
                     actionIntentType = original.actionIntentType,
-                    actionBgColor = null,
+                    actionBgColor = if (theme == null) BUTTON_GREY else null,
                     titleColor = "#FFFFFF"
                 )
             }.toTypedArray()

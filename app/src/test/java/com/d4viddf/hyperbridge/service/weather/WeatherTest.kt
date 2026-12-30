@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
 import java.util.Locale
 
 class WeatherTest {
@@ -32,6 +33,24 @@ class WeatherTest {
         } finally {
             Locale.setDefault(previous)
         }
+    }
+
+    @Test
+    fun readsUpcomingHoursAndSurvivesBrokenOnes() {
+        val hourly = ""","hourly":{"time":["2026-12-30T17:00","2026-12-30T18:00","2026-12-31T00:00"],
+            "temperature_2m":[8.2,7.6,5.1],"weather_code":[1,51,0],"is_day":[1,0,0]}}"""
+        val weather = Weather.parse(json.dropLast(1) + hourly, null)!!
+        val next = weather.nextHours(LocalDateTime.parse("2026-12-30T17:20"), 5)
+        assertEquals(
+            listOf(
+                HourForecast(LocalDateTime.parse("2026-12-30T18:00"), 8, "🌧️"),
+                HourForecast(LocalDateTime.parse("2026-12-31T00:00"), 5, "🌙")
+            ),
+            next
+        )
+        val broken = Weather.parse(json.dropLast(1) + hourly.replace("T18:00", "T"), null)!!
+        assertEquals(23, broken.temperature)
+        assertTrue(broken.hours.isEmpty())
     }
 
     @Test

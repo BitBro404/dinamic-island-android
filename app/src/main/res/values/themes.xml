@@ -13,4 +13,9 @@
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
     </style>
+
+    <!-- The panel animates itself out of the island. -->
+    <style name="Theme.HyperBridge.Panel" parent="Theme.HyperBridge.Transparent">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

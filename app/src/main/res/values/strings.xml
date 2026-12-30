@@ -2218,4 +2218,13 @@
     <string name="panel_allow_brightness">Allow brightness control</string>
     <string name="panel_memory">%1$s of %2$s memory available</string>
     <string name="panel_open">Open panel</string>
+    <string name="low_battery_title">Low battery</string>
+    <string name="low_battery_detail">%1$d%% left</string>
+    <string name="panel_music_previous">Previous</string>
+    <string name="panel_music_play">Play</string>
+    <string name="panel_music_pause">Pause</string>
+    <string name="panel_music_next">Next</string>
+    <string name="panel_timer_minutes">%1$d min</string>
+    <string name="panel_timer_failed">The clock app did not accept the timer</string>
+    <string name="panel_timer_start">Start a %1$d minute timer</string>
 </resources>

@@ -412,7 +412,6 @@ abstract class BaseTranslator(
             var actionIcon: Icon? = null
             var hyperPic: HyperPicture? = null
 
-            val finalTitle = if (effectiveMode == ActionDisplayMode.ICON) "" else rawTitle
             val shouldLoadIcon = (effectiveMode != ActionDisplayMode.TEXT)
 
             var bitmapToUse: Bitmap? = null
@@ -427,6 +426,9 @@ abstract class BaseTranslator(
                     bitmapToUse = loadIconBitmap(originalIcon, sbn.packageName)
                 }
             }
+
+            // Without an icon the label has to stay, or the button would be blank.
+            val finalTitle = if (effectiveMode == ActionDisplayMode.ICON && bitmapToUse != null) "" else rawTitle
 
             if (bitmapToUse != null) {
                 val processedBitmap = if (theme != null) {

@@ -12,3 +12,4 @@
 
 - Temporizadores: el Reloj de Xiaomi publica en `miui.focus.param` la duración total (`timerTotal`) y el estado (`timerType`: 1/2 cronómetro en marcha/en pausa, -1/-2 cuenta atrás). HyperOS mueve solo los dígitos; la barra exige volver a publicar la isla. Todo refresco periódico debe comprobar antes que el aviso original no se haya retirado, o la isla revive.
 - Botones del Reloj de Xiaomi: pausar, reanudar y cancelar están en el bundle `miui.focus.actions`; el aviso estándar solo trae "Detener". En pausa desaparece `showChronometer`, así que el temporizador se reconoce por `timerType`.
+- HyperOS dibuja a la vez `chatInfo` con temporizador, `progressInfo` y tres `textButton`. Los botones redondos necesitan icono; sin él hay que usar botones de texto.

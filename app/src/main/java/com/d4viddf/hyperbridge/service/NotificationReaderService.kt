@@ -95,6 +95,8 @@ import com.d4viddf.hyperbridge.service.updater.SystemUpdateTimeoutPolicy
 import com.d4viddf.hyperbridge.service.updater.SystemUpdaterClassifier
 import com.d4viddf.hyperbridge.service.vpn.VpnIslandController
 import com.d4viddf.hyperbridge.service.battery.LowBatteryIslandController
+import com.d4viddf.hyperbridge.service.gym.OpenGym
+import com.d4viddf.hyperbridge.service.pclink.PcLinkIslandController
 import com.d4viddf.hyperbridge.service.weather.RainIslandController
 import com.d4viddf.hyperbridge.service.bluetooth.BluetoothIslandController
 import com.d4viddf.hyperbridge.service.charging.ChargingIslandController
@@ -141,6 +143,7 @@ class NotificationReaderService : NotificationListenerService() {
 
     private val TAG = "HyperBridgeDebug"
     private val EXTRA_ORIGINAL_KEY = "hyper_original_key"
+    private val REST_OVER_BUSINESS = "hyperbridge_rest_over"
 
     // --- CHANNELS ---
     private val NOTIFICATION_CHANNEL_ID = BridgeNotificationChannels.ACTIVE
@@ -198,6 +201,10 @@ class NotificationReaderService : NotificationListenerService() {
     private lateinit var lowBatteryIslandController: LowBatteryIslandController
     @Volatile private var rainIslandActive = false
     private lateinit var rainIslandController: RainIslandController
+    @Volatile private var pcLinkIslandActive = false
+    private lateinit var pcLinkIslandController: PcLinkIslandController
+    @Volatile private var restOverIslandActive = false
+    private lateinit var restOverIsland: BriefIsland
     @Volatile private var paymentIslandActive = false
     private lateinit var paymentIslandController: PaymentIslandController
     @Volatile private var debuggingIslandActive = false
@@ -478,6 +485,15 @@ class NotificationReaderService : NotificationListenerService() {
             updatePermanentIsland()
         }
         rainIslandController.start()
+        pcLinkIslandController = PcLinkIslandController(this, serviceScope) { active ->
+            pcLinkIslandActive = active
+            updatePermanentIsland()
+        }
+        pcLinkIslandController.start()
+        restOverIsland = BriefIsland(this, serviceScope, REST_OVER_BUSINESS) { active ->
+            restOverIslandActive = active
+            updatePermanentIsland()
+        }
         paymentIslandController = PaymentIslandController(this, serviceScope) { active ->
             paymentIslandActive = active
             updatePermanentIsland()
@@ -715,6 +731,7 @@ class NotificationReaderService : NotificationListenerService() {
         sbn?.let {
             if (::vpnIslandController.isInitialized) vpnIslandController.onSourceNotificationRemoved(it)
             if (::debuggingIslandController.isInitialized) debuggingIslandController.onSourceNotificationRemoved(it)
+            if (::pcLinkIslandController.isInitialized) pcLinkIslandController.onSourceNotificationRemoved(it)
             if (forgetNativeIsland(it.key)) {
                 updatePermanentIsland()
             }
@@ -1093,7 +1110,7 @@ class NotificationReaderService : NotificationListenerService() {
 
     /** The digits run on their own, but HyperOS only moves the countdown's bar when it is posted again. */
     private fun refreshTimerProgress(logicalKey: String, sbn: StatusBarNotification) {
-        val timer = TimerTranslator.sourceTimer(sbn, System.currentTimeMillis())
+        val timer = TimerTranslator.sourceTimer(this, sbn, System.currentTimeMillis())
         val total = timer.total ?: return
         if (timer.isPaused) return
         val job = serviceScope.launch {
@@ -1275,7 +1292,7 @@ class NotificationReaderService : NotificationListenerService() {
 
     private fun logStateChange(isLandscape: Boolean) {
         val orientation = if (isLandscape) "Landscape" else "Portrait"
-        val isIslandExhibited = activeIslands.isNotEmpty() || activeWidgets.isNotEmpty() || vpnIslandActive || chargingIslandActive || paymentIslandActive || bluetoothIslandActive || lowBatteryIslandActive || rainIslandActive || debuggingIslandActive || privacyIndicatorIslandActive || systemToggleIslandActive || nativeIslands.hasFresh() || permanentIslandManager.isIslandActive()
+        val isIslandExhibited = activeIslands.isNotEmpty() || activeWidgets.isNotEmpty() || vpnIslandActive || chargingIslandActive || paymentIslandActive || bluetoothIslandActive || lowBatteryIslandActive || rainIslandActive || pcLinkIslandActive || restOverIslandActive || debuggingIslandActive || privacyIndicatorIslandActive || systemToggleIslandActive || nativeIslands.hasFresh() || permanentIslandManager.isIslandActive()
         val islandState = if (isIslandExhibited) "Showing Island" else "No Island"
         Log.d(TAG, "State: $orientation | $islandState")
     }
@@ -1383,7 +1400,7 @@ class NotificationReaderService : NotificationListenerService() {
         (if (vpnIslandActive) 1 else 0) + (if (chargingIslandActive) 1 else 0) + (if (debuggingIslandActive) 1 else 0) +
             (if (privacyIndicatorIslandActive) 1 else 0) + (if (systemToggleIslandActive) 1 else 0) + (if (paymentIslandActive) 1 else 0) +
             (if (bluetoothIslandActive) 1 else 0) +
-            (if (lowBatteryIslandActive) 1 else 0) + (if (rainIslandActive) 1 else 0)
+            (if (lowBatteryIslandActive) 1 else 0) + (if (rainIslandActive) 1 else 0) + (if (pcLinkIslandActive) 1 else 0) + (if (restOverIslandActive) 1 else 0)
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -1404,6 +1421,14 @@ class NotificationReaderService : NotificationListenerService() {
         sbn?.let {
             if (::vpnIslandController.isInitialized) vpnIslandController.onSourceNotificationPosted(it)
             if (::debuggingIslandController.isInitialized) debuggingIslandController.onSourceNotificationPosted(it)
+            if (::pcLinkIslandController.isInitialized) pcLinkIslandController.onSourceNotificationPosted(it)
+            // HyperOS keeps an island added with the screen off hidden; openGym's own alert covers that case.
+            if (OpenGym.isRestOver(it.packageName, it.notification.channelId) && ::restOverIsland.isInitialized &&
+                isAppAllowed(it.packageName) && getSystemService(PowerManager::class.java)?.isInteractive == true
+            ) {
+                val title = it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+                restOverIsland.show("🏋️", title, getString(R.string.gym_rest_over), null)
+            }
             if (::paymentIslandController.isInitialized && paymentIslandController.onSourceNotificationPosted(it)) return
             if (it.packageName != packageName) {
                 if (trackNativeIsland(it)) updatePermanentIsland()
@@ -1415,6 +1440,10 @@ class NotificationReaderService : NotificationListenerService() {
 
     private fun enqueueSourceNotification(sbn: StatusBarNotification, recovery: Boolean = false) {
         if (shouldIgnore(sbn.packageName) || !isAppAllowed(sbn.packageName)) return
+        // The permanent "connected to" status gets a brief island of its own.
+        if (PcLinkIslandController.computers(sbn) != null) return
+        // An alert, not a running clock: it has a brief island too.
+        if (OpenGym.isRestOver(sbn.packageName, sbn.notification.channelId)) return
         if (!recovery) {
             DiagnosticsStore.record("CALLBACK", "received", sbn.packageName)
         }
@@ -2631,7 +2660,8 @@ class NotificationReaderService : NotificationListenerService() {
         val isCall = callClassifier.classify(buildCallSignals(sbn)).isCall
         val isNav = n.category == Notification.CATEGORY_NAVIGATION || sbn.packageName.let { it.contains("maps") || it.contains("waze") }
         val isTimer = (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || n.category == Notification.CATEGORY_ALARM) && n.`when` > 0 ||
-                SourceTimer.isClockTimer(sbn.packageName, extras.getString("miui.focus.param"))
+                SourceTimer.isClockTimer(sbn.packageName, extras.getString("miui.focus.param")) ||
+                OpenGym.pausedRestMillis(sbn.packageName, extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()) != null
         val isMedia = template.contains("MediaStyle") || n.category == Notification.CATEGORY_TRANSPORT
         // EXTRA_TEMPLATE holds the binary class name ("android.app.Notification$MessagingStyle");
         // the old dotted equality never matched, so MessagingStyle without a msg category fell
@@ -3122,6 +3152,8 @@ class NotificationReaderService : NotificationListenerService() {
                     if (id == BluetoothIslandController.NOTIFICATION_ID) continue
                     if (id == LowBatteryIslandController.NOTIFICATION_ID) continue
                     if (id == RainIslandController.NOTIFICATION_ID) continue
+                    if (id == PcLinkIslandController.NOTIFICATION_ID) continue
+                    if (id == REST_OVER_BUSINESS.hashCode()) continue
                     if (id == ChargingIslandController.LOCKSCREEN_NOTIFICATION_ID) continue
                     if (id == DebuggingIslandController.NOTIFICATION_ID) continue
                     if (id == PrivacyIndicatorIslandController.NOTIFICATION_ID) continue
@@ -3173,6 +3205,8 @@ class NotificationReaderService : NotificationListenerService() {
         if (::bluetoothIslandController.isInitialized) bluetoothIslandController.stop()
         if (::lowBatteryIslandController.isInitialized) lowBatteryIslandController.stop()
         if (::rainIslandController.isInitialized) rainIslandController.stop()
+        if (::pcLinkIslandController.isInitialized) pcLinkIslandController.stop()
+        if (::restOverIsland.isInitialized) restOverIsland.hide()
         if (::debuggingIslandController.isInitialized) debuggingIslandController.stop()
         if (::privacyIndicatorIslandController.isInitialized) privacyIndicatorIslandController.stop()
         if (::systemToggleIslandController.isInitialized) systemToggleIslandController.stop()

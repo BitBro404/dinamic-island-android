@@ -164,3 +164,17 @@ Riesgos:
 Estado: escrito e instalado en release, sin commit. 778 pruebas, 0 fallos. APK de 108 a 10 MB. RAM de 133 a 27 MB, medida 35 s después de instalar y sin abrir el panel, así que no es una comparación exacta. Arranca sin cierres, conserva ajustes y permisos, y la píldora del clima funciona.
 
 Falta que el usuario pruebe: código real por SMS o correo, y panel, carga, audífonos y temporizador en release. La lluvia no se puede forzar. Con release ya no funciona `adb shell run-as`; para diagnosticar se instala la versión debug encima.
+
+## Aviso de conexión con el computador (pedido por el usuario)
+
+- [~] 19. Isla corta "PC conectado" con el nombre del equipo (`service/pclink/`). KDE Connect y Zorin Connect: su aviso fijo (canal `persistent`) dice "Conectado a: nombre"; comprobado en su código fuente y en 9 idiomas, todos con dos puntos. Enlace a Windows, Xiaomi y AirDroid: por el texto "conectado a…" en español o inglés, **sin comprobar** porque no se encontró documentado.
+- No repite el mismo equipo antes de 30 min (KDE Connect se cae y vuelve con el Wi-Fi). El aviso fijo deja de crear su propia isla.
+- No avisa de la desconexión: no se pidió.
+
+## openGym en la isla (pedido por el usuario)
+
+Leído en su código: en Android 16 publica un solo aviso (id 41) con cronómetro estándar, texto "Up next: ejercicio, serie · peso", barra en segundos durante el descanso y botones sin icono. Al acabar el descanso publica otro (canal `rest-over*`, categoría alarma).
+
+- [x] 20. Descanso y entrenamiento en la isla de temporizador: ejercicio y serie en el título, barra si el total cuadra con la cuenta atrás, botones de texto, descanso en pausa (`service/gym/OpenGym.kt`, `SourceTimer`, `TimerTranslator`)
+- [x] 21. Isla corta al terminar el descanso; sin ella saldría un cronómetro detenido en 00:00. Con la pantalla apagada no sale: queda el aviso de openGym.
+- Confirmado por el usuario con openGym 1.4.7: barra, tres botones, texto, pausa y fin del descanso. 785 pruebas, 0 fallos.

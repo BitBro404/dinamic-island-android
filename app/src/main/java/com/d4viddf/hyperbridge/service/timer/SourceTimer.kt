@@ -35,6 +35,13 @@ data class SourceTimer(
         fun resolve(focusParam: String?, notificationWhen: Long, isRunning: Boolean, now: Long): SourceTimer =
             focusParam?.let(::parse) ?: SourceTimer(notificationWhen > now, !isRunning, notificationWhen, null, now)
 
+        /**
+         * The full length of a countdown whose progress bar counts its seconds, or null when the bar
+         * measures something else, such as the sets done. [leftMillis] is as of when it was posted.
+         */
+        fun totalFromProgress(max: Int, progress: Int, leftMillis: Long): Long? =
+            (max * 1000L).takeIf { max > 0 && abs((max - progress) * 1000L - leftMillis) <= 2_500 }
+
         /** Xiaomi's clock drops the standard chronometer flag while paused, but keeps its own timer data. */
         fun isClockTimer(packageName: String, focusParam: String?): Boolean =
             packageName == "com.android.deskclock" && focusParam?.let(::parse) != null

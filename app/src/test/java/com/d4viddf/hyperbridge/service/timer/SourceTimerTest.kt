@@ -57,4 +57,11 @@ class SourceTimerTest {
         assertEquals("1:01:05", formatClock(3_665_000))
         assertEquals("00:00", formatClock(-5))
     }
+
+    @Test
+    fun aBarInSecondsGivesTheTotalButABarOfSetsDoesNot() {
+        assertEquals(90_000L, SourceTimer.totalFromProgress(max = 90, progress = 30, leftMillis = 60_999))
+        assertEquals(null, SourceTimer.totalFromProgress(max = 12, progress = 5, leftMillis = 60_000))
+        assertEquals(null, SourceTimer.totalFromProgress(max = 0, progress = 0, leftMillis = 0))
+    }
 }

@@ -1,265 +1,83 @@
-<p align="center">
-  <img src="app/src/main/ic_launcher-playstore.png" width="150" alt="HyperBridge Logo" style="border-radius: 20%;" />
-</p>
-
-<h1 align="center">Hyper Bridge</h1>
-
-<p align="center">
-  <strong>Bring the native HyperIsland experience to third-party apps on HyperOS.</strong>
-</p>
-
-<p align="center">
-  Hyper Bridge transforms standard Android notifications into Xiaomi HyperOS system-style islands around your camera cutout or status bar. Now featuring a complete dynamic translation engine, visual Widget Studio, community showcase, and adaptive multi-pane layouts for tablets and foldables.
-</p>
-
-<p align="center">
-  <a href="https://hyper-bridge.app/"><strong>Official Website</strong></a> •
-  <a href="https://hyper-bridge.app/docs/"><strong>Documentation</strong></a> •
-  <a href="https://hyper-bridge.app/showcase/"><strong>Community Showcase</strong></a> •
-  <a href="https://hyper-bridge.app/changelog/"><strong>Changelog</strong></a>
-</p>
-
-<p align="center">
-  <a href='https://play.google.com/store/apps/details?id=com.d4viddf.hyperbridge'>
-    <img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height="80"/>
-  </a>
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/version-0.6.0-blue?style=for-the-badge&logo=github" alt="Version 0.6.0" />
-  <img src="https://img.shields.io/badge/kotlin-%237F52FF.svg?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin" />
-  <img src="https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
-  <img src="https://img.shields.io/badge/Material%20Design%203%20Expressive-757575?style=for-the-badge&logo=material-design&logoColor=white" alt="Material 3 Expressive" />
-  <a href="https://crowdin.com/project/hyper-bridge"><img src="https://badges.crowdin.net/hyper-bridge/localized.svg" alt="Crowdin" /></a>
-</p>
-
-> [!NOTE]
-> This is a personal, unofficial fork of **[HyperBridge by D4vidDf](https://github.com/D4vidDf/HyperBridge)**. It installs as a separate app (`com.d4viddf.hyperbridge.ios`) and makes the island behave more like an iPhone's. The store links, website, documentation and sponsor button below belong to the original project. See [what this fork changes](#-what-this-fork-changes) and the [acknowledgements](#-acknowledgements).
-
-<br>
-
-## 🍏 What this fork changes
-
-* **Weather pill:** local weather in the resting island, with a details card and a rain alert.
-* **Quick panel:** brightness, volume, torch, apps, memory, music, timers, 6-hour forecast and the battery of connected devices.
-* **Google Wallet payments:** a short island after a purchase, with merchant and amount hidden while the phone is locked.
-* **Timers:** progress bar for countdowns, and pause, resume and cancel from the island.
-* **Verification codes:** shown in the pill, hidden while the phone is locked.
-* **Alerts and look:** low battery, charging and Bluetooth battery islands, with black cards.
-
----
-
-## 🚀 Key Features in 0.6.0
-
-* **🏝️ Native HyperOS Focus Notifications:** Bridges any standard Android app into Xiaomi's native HyperIsland system (on HyperOS 3 known as Featured Notifications).
-* **⚡ Dynamic Translation Engine:** Define exactly how notifications are translated into islands with custom rules, regex extractors, and variables.
-  * **[10 Official Built-in Templates](https://hyper-bridge.app/docs/features/custom-designs/):** Ready-to-use presets for Navigation, Media, Deliveries, Ride-hailing, File Transfers, Boarding Passes, 2FA/Payments, Queues, Parking, and Couriers.
-  * **Smart Extractions:** Automatically detects 4–8 digit OTP codes (`smart_action.OTP.code`), flight and boarding pass details (Flight number, Gate, Seat, Boarding time), and unread message counters.
-  * **[Custom Translators (`.htrans`)](https://hyper-bridge.app/docs/customization/custom-translators/):** Build complex, condition-driven rules matching notification titles, content, channels, or progress values.
-* **📐 Visual Widget Studio:** A powerful spatial layout editor to design custom micro-widgets rendered directly inside expanded islands.
-  * **Canvas & Elements:** Position containers, text blocks, image layers, and progress indicators with interactive live previews.
-  * **[Formulas & Variables](https://hyper-bridge.app/docs/widget-studio/custom-widget-formulas-conditions/):** Bind live data tokens like `{notif.title}`, `{media.track}`, `{media.position}`, `{media.remaining}`, `{device.battery}`, and `{time.now}`.
-  * **[Packaging (`.hwidget`)](https://hyper-bridge.app/docs/widget-studio/custom-widget-files-packaging/):** Export, import, and share complete micro-widget bundles.
-* **💊 Compact Pill Customization:** Granular control over the small pill layout:
-  * **Left Slot:** Select graphic source (App Icon, Notification Icon, Sender Avatar, Media Album Art, Custom Theme Icon, or Hidden) and text source (Title, Message, Sender, App Name, Track, Artist, Custom Template, or None).
-  * **Right Slot:** Choose between Smart Auto, OTP, Boarding Pass, Progress %, Timer, Message, Sender, Track, Artist, Media Counter, Unread Badge, Highlighted Text, or None.
-  * **Media Counter Modes:** Toggle playback display between **Time Elapsed** (`02:45`) and **Time Remaining** (`-01:15`).
-* **🎨 Deep Theming & Color Schemes:**
-  * **[Theme Creator](https://hyper-bridge.app/docs/customization/theme-creator/):** Customize accent colors, island backgrounds, and button styling.
-  * **[Dynamic Color Schemes (`.hscheme`)](https://hyper-bridge.app/docs/customization/custom-widget-color-schemes/):** Define 16-role palettes that automatically tint micro-widgets using album art, app icons, or custom palettes.
-  * **Icon Shapes:** Expressive icon clipping with shapes like *Squircle*, *Clover*, *Arch*, and *Cookie*.
-* **📱 Adaptive Layout for Tablets & Foldables:**
-  * Fully reimagined responsive experience featuring split-pane navigation, cascading panes, and 3-column canvas editors tailored for tablets, foldables, and landscape devices. Learn more in the [Adaptive Screen Guide](https://hyper-bridge.app/docs/getting-started/adaptive-large-screens/).
-* **✨ [Community Showcase](https://hyper-bridge.app/showcase/):** Discover, download, and share community-created themes, custom translators, color schemes, and micro-widget designs.
-* **⚡ Smart Actions & Quick Replies:** Tap actionable buttons directly from the island (e.g. copy OTP codes, open maps, or perform [Inline Replies](https://hyper-bridge.app/docs/features/inline-reply/)).
-* **🔒 System & Hardware Integrations:**
-  * [Privileged Shizuku & Sui Support](https://hyper-bridge.app/docs/shizuku/) for enhanced system features.
-  * Integrated screen recording controls, charging speed metrics, and VPN status islands.
-  * [Spoiler Protection](https://hyper-bridge.app/docs/getting-started/app-settings/) to suppress sensitive terms on the lockscreen or ambient island.
-
----
-
-## 🌟 Community Showcase
-
-Explore community-created designs or share your own creations on the official **[Hyper Bridge Showcase](https://hyper-bridge.app/showcase/)**:
-
-* 🎨 **[Themes (`.htheme`)](https://hyper-bridge.app/showcase/themes/)**: Custom palettes, button styles, and notification visuals.
-* ⚡ **[Translators (`.htrans`)](https://hyper-bridge.app/showcase/translators/)**: Rule packages for specific third-party apps and services.
-* 📐 **[Studio Designs (`.hwidget`)](https://hyper-bridge.app/showcase/designs/)**: Custom-crafted micro-widgets for expanded island views.
-* 🌈 **[Color Schemes (`.hscheme`)](https://hyper-bridge.app/showcase/schemes/)**: Harmonious color palettes for Studio designs.
-
-Want to publish your design? Check out the **[Showcase Submission Guide](https://hyper-bridge.app/docs/contributing/showcase-submission/)**.
-
----
-
-## 📚 Documentation & Guides
-
-Comprehensive documentation, tutorials, and specifications are available on **[hyper-bridge.app/docs](https://hyper-bridge.app/docs/)**:
-
-* **[Getting Started](https://hyper-bridge.app/docs/getting-started/):**
-  * [Installation Guide](https://hyper-bridge.app/docs/getting-started/installation/)
-  * [Permissions & HyperOS Setup](https://hyper-bridge.app/docs/permissions/)
-  * [Battery & Autostart Optimization](https://hyper-bridge.app/docs/permissions/battery-and-autostart/)
-  * [Large Screens & Foldables](https://hyper-bridge.app/docs/getting-started/adaptive-large-screens/)
-* **[Customization & Creation](https://hyper-bridge.app/docs/customization/):**
-  * [Design Hub Guide](https://hyper-bridge.app/docs/customization/design-hub/)
-  * [Theme Creator](https://hyper-bridge.app/docs/customization/theme-creator/)
-  * [Color Schemes Guide](https://hyper-bridge.app/docs/customization/custom-widget-color-schemes/)
-  * [Custom Translators Engine](https://hyper-bridge.app/docs/customization/custom-translators/)
-* **[Widget Studio](https://hyper-bridge.app/docs/widget-studio/):**
-  * [Studio Overview](https://hyper-bridge.app/docs/widget-studio/custom-widget-studio/)
-  * [Visual Elements & Canvas](https://hyper-bridge.app/docs/widget-studio/custom-widget-elements/)
-  * [Formulas & Conditional Rules](https://hyper-bridge.app/docs/widget-studio/custom-widget-formulas-conditions/)
-  * [Packaging Specification](https://hyper-bridge.app/docs/widget-studio/custom-widget-files-packaging/)
-* **[Shizuku Integration](https://hyper-bridge.app/docs/shizuku/):**
-  * [Setup & Privileged Features](https://hyper-bridge.app/docs/shizuku/shizuku-setup/)
-* **[Troubleshooting & FAQ](https://hyper-bridge.app/docs/troubleshooting/):**
-  * [Frequently Asked Questions](https://hyper-bridge.app/docs/troubleshooting/faq/)
-  * [Diagnostics & Monitoring](https://hyper-bridge.app/docs/troubleshooting/diagnostics/)
-
----
+# Isla Dinámica para Android
 
-## 📸 Screenshots
+Hace que la isla de los teléfonos Xiaomi, Redmi y POCO con HyperOS se comporte más como la *Dynamic Island* del
+iPhone: siempre visible, con el clima en reposo y un panel rápido al tocarla.
 
-### 📱 Phone
+Es un fork personal y no oficial de **[HyperBridge](https://github.com/D4vidDf/HyperBridge)**, de
+[D4vidDf](https://github.com/D4vidDf). La mayor parte del código es suya y de sus colaboradores y traductores. Se
+instala como app aparte (`com.d4viddf.hyperbridge.ios`). Los fallos de este fork van aquí, no al proyecto original.
 
-|           Home Screen           |                Active Island                |                   Theme Creator                   |                Widget Picker                |
-|:-------------------------------:|:-------------------------------------------:|:-------------------------------------------------:|:-------------------------------------------:|
-| ![Home](./screenshots/home.png) | ![Island](./screenshots/island_example.png) | ![Theme Creator](./screenshots/theme_creator.png) | ![Widgets](./screenshots/widget_picker.png) |
+La versión para escritorios Linux está en [dinamic-island](https://github.com/BitBro404/dinamic-island).
 
-|                  Design Screen                   |               Widget Studio                |                     Custom Translator                     |
-|:------------------------------------------------:|:------------------------------------------:|:---------------------------------------------------------:|
-| ![Design Screen](./screenshots/designscreen.png) | ![Studio Screen](./screenshots/studio.png) | ![Custom Translator Screen](./screenshots/translator.png) |
+## Qué añade este fork
 
-### 📟 Tablet & Foldables (Adaptive Multi-Pane)
+| | |
+|---|---|
+| **Clima** | Icono y temperatura en la píldora, tarjeta con detalles y aviso de lluvia. Con otra isla abierta queda como burbuja al lado. |
+| **Panel rápido** | Brillo, volumen, linterna, apps, memoria, música, temporizadores, pronóstico de 6 horas y batería de los dispositivos conectados. |
+| **Pagos** | Isla corta tras pagar con Google Wallet. Comercio e importe quedan ocultos con el teléfono bloqueado. |
+| **Temporizadores** | Barra de progreso en las cuentas atrás; pausar, reanudar y cancelar desde la isla. |
+| **Entrenamientos** | Series y descansos de openGym, con sus botones. |
+| **PC conectado** | Aviso cuando KDE Connect o Zorin Connect enlazan con el ordenador. |
+| **Códigos** | Los códigos de verificación salen en la píldora y se ocultan con el teléfono bloqueado. |
+| **Batería** | Islas de carga, batería baja y batería de los audífonos. |
 
-|             Split-Pane Dashboard              |                Widget Studio (Multi-Pane Canvas)                |
-|:---------------------------------------------:|:---------------------------------------------------------------:|
-| ![Tablet Home](./screenshots/tablet/home.jpg) | ![Tablet Widget Studio](./screenshots/tablet/widget_studio.jpg) |
+Conserva las funciones de HyperBridge: temas, traductores, Widget Studio y Shizuku. Están explicadas en su
+[documentación](https://hyper-bridge.app/docs/).
 
-|                        Design Hub (Split-View)                        |                         Custom Translator (Split-View)                         |
-|:---------------------------------------------------------------------:|:------------------------------------------------------------------------------:|
-| ![Tablet Design Hub](./screenshots/tablet/designscreen_splitview.jpg) | ![Tablet Translator Split-View](./screenshots/tablet/translator_splitview.jpg) |
+## Requisitos
 
-|                     Design Screen Overview                      |                               Translator Configuration                                |
-|:---------------------------------------------------------------:|:-------------------------------------------------------------------------------------:|
-| ![Tablet Design Screen](./screenshots/tablet/design_screen.jpg) | ![Tablet Design Screen Translator](./screenshots/tablet/design_screen_translator.jpg) |
+- Xiaomi, Redmi o POCO con HyperOS 3 y Android 15 o posterior. Solo se ha probado en un teléfono, con Android 16.
+- HyperOS dibuja dos islas como máximo; si hay más, las demás quedan tapadas.
 
-|                       App Library                       |                   Adaptive Settings                   |
-|:-------------------------------------------------------:|:-----------------------------------------------------:|
-| ![Tablet App Library](./screenshots/tablet/library.jpg) | ![Tablet Settings](./screenshots/tablet/settings.jpg) |
+## Instalar desde el código
 
----
+No hay APK publicado. Necesitas JDK 21, el SDK de Android y la depuración USB activada:
 
-## 🌐 Supported Languages
+```bash
+git clone https://github.com/BitBro404/dinamic-island-android.git
+cd dinamic-island-android
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
 
-HyperBridge is localized into multiple languages by our global community on Crowdin:
+Después abre la app y concede el acceso a notificaciones, el permiso para mostrarlas y el inicio automático.
 
-👉 **[Help translate HyperBridge on Crowdin](https://crowdin.com/project/hyper-bridge)**
+Para ejecutar las pruebas: `./gradlew testDebugUnitTest`.
 
-* 🇺🇸 **English** (Default)
-* 🇪🇸 **Spanish** (Español)
-* 🇧🇷 **Portuguese** (Português Brasileiro) — Thanks to [@NIICKTCHUNS](https://github.com/NIICKTCHUNS)
-* 🇵🇱 **Polish** (Polski) — Thanks to [@kacskrz](https://github.com/kacskrz)
-* 🇸🇰 **Slovak** (Slovenčina)
-* 🇰🇷 **Korean** (한국어) — Thanks to [@alexkoala](https://github.com/alexkoala)
-* 🇺🇦 **Ukrainian** (Українська) — Thanks to [@ItzDFPlayer](https://github.com/ItzDFPlayer)
-* 🇷🇺 **Russian** (Русский) — Thanks to [@kilo3528](https://github.com/kilo3528)
-* 🇩🇪 **German** (Deutsch) — Thanks to [@kilo3528](https://github.com/kilo3528)
-* 🇮🇩 **Indonesian** (Bahasa Indonesia)
-* 🇹🇷 **Turkish** (Türkçe)
-* 🇨🇳 **Chinese Simplified** (简体中文)
-* 🇮🇹 **Italian** (Italiano)
-* 🇫🇷 **French** (Français)
-* 🇭🇺 **Hungarian** (Magyar)
-* 🇨🇿 **Czech** (Čeština)
+## Privacidad
 
----
+El clima está apagado hasta que lo activas. Al activarlo, la app envía a Open-Meteo coordenadas redondeadas, sin
+cuenta ni clave.
 
-## 🌟 Acknowledgements
+## Créditos
 
-Special thanks to the following people and projects for their invaluable contributions:
+- **[HyperBridge](https://github.com/D4vidDf/HyperBridge)**, de D4vidDf, sus
+  [colaboradores](https://github.com/D4vidDf/HyperBridge/graphs/contributors) y sus
+  [traductores](https://crowdin.com/project/hyper-bridge) (Apache 2.0): la app en la que se basa este fork. Puedes
+  [apoyar a su autor](https://github.com/sponsors/D4vidDf).
+- **[HyperIsland-ToolKit](https://github.com/D4vidDf/HyperIsland-ToolKit)**, de D4vidDf (Apache 2.0): construye las islas que dibuja HyperOS.
+- **[Stardawn](https://www.coolapk1s.com/feed/70418983)**: investigación sobre las notificaciones XMSF en las ROM chinas.
+- **[Open-Meteo](https://open-meteo.com/)** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): datos del clima.
+- **[Shizuku-API](https://github.com/RikkaApps/Shizuku-API)**, de RikkaApps (MIT): funciones con privilegios.
+- **[Haze](https://github.com/chrisbanes/haze)**, de Chris Banes (Apache 2.0): desenfoques.
+- **[AndroidX, Jetpack Compose y Material 3](https://developer.android.com/jetpack)** y **[Gson](https://github.com/google/gson)**,
+  de Google, y **[Kotlin](https://kotlinlang.org/)** con sus bibliotecas, de JetBrains (Apache 2.0).
 
-* **[HyperBridge](https://github.com/D4vidDf/HyperBridge)** by [D4vidDf](https://github.com/D4vidDf) and its contributors and translators (Apache 2.0): the app this fork is built on. Most of the code is theirs.
-* **[HyperIsland-ToolKit](https://github.com/D4vidDf/HyperIsland-ToolKit)** by D4vidDf (Apache 2.0): builds the islands that HyperOS draws.
-* **[Stardawn](https://www.coolapk1s.com/feed/70418983)**: For the extensive research on the XMSF notification workaround that enables HyperIslands on Chinese ROMs.
-* **[Open-Meteo](https://open-meteo.com/)** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): weather data for the pill, the forecast and the rain alert.
-* **[Shizuku-API](https://github.com/RikkaApps/Shizuku-API)** by RikkaApps (MIT): privileged features.
-* **[Haze](https://github.com/chrisbanes/haze)** by Chris Banes (Apache 2.0): blur effects.
-* **[AndroidX, Jetpack Compose and Material 3](https://developer.android.com/jetpack)** and **[Gson](https://github.com/google/gson)** by Google, and **[Kotlin](https://kotlinlang.org/)** with its coroutines and serialization libraries by JetBrains (Apache 2.0).
+**Inspiración.** Solo ideas; no se copió código ni recursos:
 
-**Inspiration for this fork.** Ideas only; no code or assets were copied:
+- **[Material Capsule](https://play.google.com/store/apps/details?id=com.pryshedko.mtisland)** (MT Island)
+- **[Dynamic Notch](https://play.google.com/store/apps/details?id=com.dynamicisland.notchscreenview)**
+- La Dynamic Island de Apple
 
-* **[Material Capsule](https://play.google.com/store/apps/details?id=com.pryshedko.mtisland)** (MT Island)
-* **[Dynamic Notch](https://play.google.com/store/apps/details?id=com.dynamicisland.notchscreenview)**
-* Apple's Dynamic Island
+**Apps con las que funciona.** Solo se usan sus notificaciones y los botones que traen; no se incluye código suyo:
 
-**Apps this fork works with.** It only uses the notifications they post and their buttons; none of their code is included:
+- **[openGym](https://gitea.com/DuarteSantos/openGym)**, de Duarte Santos (AGPL 3.0)
+- **[KDE Connect](https://github.com/KDE/kdeconnect-android)**, de la comunidad KDE (GPL 2.0 o 3.0), y
+  **[Zorin Connect](https://github.com/ZorinOS/zorin-connect-android)**, de Zorin OS, que se basa en ella
 
-* **[openGym](https://gitea.com/DuarteSantos/openGym)** by Duarte Santos (AGPL 3.0): workouts and rest timers in the island.
-* **[KDE Connect](https://github.com/KDE/kdeconnect-android)** by the KDE community (GPL 2.0 or 3.0), and **[Zorin Connect](https://github.com/ZorinOS/zorin-connect-android)** by Zorin OS, which is based on it: the "PC connected" island.
+Este proyecto no está afiliado a Apple, Xiaomi, Google ni a ninguna de las apps anteriores.
 
-This project is not affiliated with Apple, Xiaomi, Google or any of the apps above.
+## Licencia
 
----
-
-## 🛠️ Tech Stack
-
-* **Language:** Kotlin
-* **UI:** Jetpack Compose (Material 3 Expressive) with Adaptive Navigation (Split-pane / List-detail)
-* **Architecture:** MVVM & MVI patterns with unidirectional data flow
-* **Local Storage:** Room Database (SQLite), DataStore Preferences
-* **Serialization:** Kotlinx Serialization (JSON & ZIP package bundling)
-* **System Services:** NotificationListenerService, MediaSessionManager, Accessibility / Overlay Services
-* **Concurrency:** Kotlin Coroutines & Asynchronous Flow
-
----
-
-## 📥 Installation
-
-### Option 1: Google Play Store (Recommended)
-The easiest way to install and receive automatic updates.
-
-<a href='https://play.google.com/store/apps/details?id=com.d4viddf.hyperbridge'>
-  <img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height="60"/>
-</a>
-
-### Option 2: Manual GitHub APK
-1. Download the latest APK from the [Releases](https://github.com/D4vidDf/HyperBridge/releases) page.
-2. Install the APK on your Xiaomi / Redmi / POCO device running HyperOS.
-3. Open the app and follow the **[Setup Guide](https://hyper-bridge.app/docs/getting-started/first-steps/)** to configure Notification Access, Autostart, and Battery optimization.
-
----
-
-## 🤝 Contributing
-
-Contributions are always welcome! Whether you are designing themes, writing custom translators, or helping fix bugs:
-
-* Read our **[Contributing Guide](CONTRIBUTING.md)** and **[Showcase Submission Guide](https://hyper-bridge.app/docs/contributing/showcase-submission/)**.
-* For localization, join our **[Crowdin Project](https://crowdin.com/project/hyper-bridge)**.
-* Check out the [Architecture Documentation](https://hyper-bridge.app/docs/advanced/) to learn more about our modular translator system.
-
----
-
-## 💖 Support the Project
-
-Hyper Bridge is an open-source project maintained with passion in free time. If Hyper Bridge has enhanced your daily experience on HyperOS, please consider supporting its development:
-
-<a href="https://github.com/sponsors/D4vidDf">
-  <img src="https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86" width="150" alt="Sponsor"/>
-</a>
-
----
-
-## 📜 License
-
-Distributed under the Apache 2.0 License. See [LICENSE](LICENSE) for more information.
-
----
-
-## 👤 Developer
-
-**D4vidDf**
-* Website: [d4viddf.com](https://d4viddf.com)
-* GitHub: [@D4vidDf](https://github.com/D4vidDf)
-* App Website: [hyper-bridge.app](https://hyper-bridge.app)
+[Apache 2.0](LICENSE), la misma que HyperBridge.

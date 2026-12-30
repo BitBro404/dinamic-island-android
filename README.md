@@ -33,7 +33,21 @@
   <a href="https://crowdin.com/project/hyper-bridge"><img src="https://badges.crowdin.net/hyper-bridge/localized.svg" alt="Crowdin" /></a>
 </p>
 
+> [!NOTE]
+> This is a personal, unofficial fork of **[HyperBridge by D4vidDf](https://github.com/D4vidDf/HyperBridge)**. It installs as a separate app (`com.d4viddf.hyperbridge.ios`) and makes the island behave more like an iPhone's. The store links, website, documentation and sponsor button below belong to the original project. See [what this fork changes](#-what-this-fork-changes) and the [acknowledgements](#-acknowledgements).
+
 <br>
+
+## 🍏 What this fork changes
+
+* **Weather pill:** local weather in the resting island, with a details card and a rain alert.
+* **Quick panel:** brightness, volume, torch, apps, memory, music, timers, 6-hour forecast and the battery of connected devices.
+* **Google Wallet payments:** a short island after a purchase, with merchant and amount hidden while the phone is locked.
+* **Timers:** progress bar for countdowns, and pause, resume and cancel from the island.
+* **Verification codes:** shown in the pill, hidden while the phone is locked.
+* **Alerts and look:** low battery, charging and Bluetooth battery islands, with black cards.
+
+---
 
 ## 🚀 Key Features in 0.6.0
 
@@ -166,7 +180,19 @@ HyperBridge is localized into multiple languages by our global community on Crow
 
 Special thanks to the following people and projects for their invaluable contributions:
 
+* **[HyperBridge](https://github.com/D4vidDf/HyperBridge)** by [D4vidDf](https://github.com/D4vidDf) and its contributors and translators (Apache 2.0): the app this fork is built on. Most of the code is theirs.
+* **[HyperIsland-ToolKit](https://github.com/D4vidDf/HyperIsland-ToolKit)** by D4vidDf (Apache 2.0): builds the islands that HyperOS draws.
 * **[Stardawn](https://www.coolapk1s.com/feed/70418983)**: For the extensive research on the XMSF notification workaround that enables HyperIslands on Chinese ROMs.
+* **[Open-Meteo](https://open-meteo.com/)** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): weather data for the pill, the forecast and the rain alert.
+* **[Shizuku-API](https://github.com/RikkaApps/Shizuku-API)** by RikkaApps (MIT): privileged features.
+* **[Haze](https://github.com/chrisbanes/haze)** by Chris Banes (Apache 2.0): blur effects.
+* **[AndroidX, Jetpack Compose and Material 3](https://developer.android.com/jetpack)** and **[Gson](https://github.com/google/gson)** by Google, and **[Kotlin](https://kotlinlang.org/)** with its coroutines and serialization libraries by JetBrains (Apache 2.0).
+
+**Inspiration for this fork.** Ideas only; no code or assets were copied:
+
+* **[Material Capsule](https://play.google.com/store/apps/details?id=com.pryshedko.mtisland)** (MT Island)
+* **[Dynamic Notch](https://play.google.com/store/apps/details?id=com.dynamicisland.notchscreenview)**
+* Apple's Dynamic Island. This project is not affiliated with Apple, Xiaomi or Google.
 
 ---
 

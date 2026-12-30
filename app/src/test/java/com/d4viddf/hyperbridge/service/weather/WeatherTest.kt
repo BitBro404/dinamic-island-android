@@ -38,12 +38,12 @@ class WeatherTest {
     @Test
     fun readsUpcomingHoursAndSurvivesBrokenOnes() {
         val hourly = ""","hourly":{"time":["2026-12-30T17:00","2026-12-30T18:00","2026-12-31T00:00"],
-            "temperature_2m":[8.2,7.6,5.1],"weather_code":[1,51,0],"is_day":[1,0,0]}}"""
+            "temperature_2m":[8.2,7.6,5.1],"weather_code":[1,51,0],"is_day":[1,0,0],"precipitation_probability":[10,75,null]}}"""
         val weather = Weather.parse(json.dropLast(1) + hourly, null)!!
         val next = weather.nextHours(LocalDateTime.parse("2026-12-30T17:20"), 5)
         assertEquals(
             listOf(
-                HourForecast(LocalDateTime.parse("2026-12-30T18:00"), 8, "🌧️"),
+                HourForecast(LocalDateTime.parse("2026-12-30T18:00"), 8, "🌧️", 75),
                 HourForecast(LocalDateTime.parse("2026-12-31T00:00"), 5, "🌙")
             ),
             next

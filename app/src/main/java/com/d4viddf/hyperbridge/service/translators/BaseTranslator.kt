@@ -1,7 +1,9 @@
 package com.d4viddf.hyperbridge.service.translators
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.PendingIntent
+import com.d4viddf.hyperbridge.service.smartactions.CodeText
 import com.d4viddf.hyperbridge.service.smartactions.SmartActionIntents
 import com.d4viddf.hyperbridge.service.smartactions.SmartActionNotificationText
 import com.d4viddf.hyperbridge.service.smartactions.SmartActionsExtractor
@@ -32,6 +34,7 @@ import androidx.core.graphics.scale
 import androidx.core.graphics.toColorInt
 import androidx.graphics.shapes.toPath
 import androidx.palette.graphics.Palette
+import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.theme.ThemeRepository
 import com.d4viddf.hyperbridge.models.BridgeAction
 import com.d4viddf.hyperbridge.models.theme.ActionButtonMode
@@ -480,6 +483,23 @@ abstract class BaseTranslator(
         return bridgeActions
     }
 
+    private fun isLocked() = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    /** The texts to print, with the verification code in the pill, or hidden while the phone is locked. */
+    protected fun codeText(
+        sbn: StatusBarNotification,
+        config: com.d4viddf.hyperbridge.models.IslandConfig,
+        title: String,
+        content: String
+    ): CodeText {
+        val smartConfig = config.smartActions?.takeIf { it.isActiveFor(sbn.packageName) }
+            ?: return CodeText(title, content, null)
+        return CodeText.resolve(
+            title, content, SmartActionNotificationText.collect(sbn.notification), smartConfig,
+            isLocked(), context.getString(R.string.code_island_label)
+        )
+    }
+
     /**
      * Smart Actions (issue #270): buttons synthesised from the notification text (copy OTP, open
      * link, dial, track parcel). Returns nothing — and reads no text — unless the user enabled the
@@ -512,7 +532,7 @@ abstract class BaseTranslator(
 
         return smartActions.map { smart ->
             val key = SmartActionIntents.actionKey(sbn.key, smart)
-            val title = SmartActionIntents.label(context, smart, smartConfig.hideOtpCode)
+            val title = SmartActionIntents.label(context, smart, smartConfig.hideOtpCode || isLocked())
 
             var actionIcon: Icon? = null
             var hyperPic: HyperPicture? = null

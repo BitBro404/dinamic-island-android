@@ -146,3 +146,21 @@ Corrección: al detener la cuenta atrás en el Reloj, un refresco de la barra en
 Añadido a petición del usuario: botones de pausar o reanudar y cancelar en la tarjeta del temporizador y del cronómetro. Salen de `miui.focus.actions` del Reloj, porque el aviso estándar solo trae "Detener"; con otras apps se usan los botones estándar.
 
 Corrección: en pausa, el Reloj retira `showChronometer`, y el aviso se clasificaba como STANDARD (isla de 10 s con el botón "Detener"). Ahora se reconoce por `timerType` en `miui.focus.param`. El usuario confirmó pausar y reanudar en la cuenta atrás y el cronómetro.
+
+## Cuarta versión (aprobada por el usuario)
+
+Sin dependencias, cambios de base de datos ni permisos nuevos.
+
+- [~] 16. Códigos de verificación: la detección y el botón de copiar ya existían (Acciones inteligentes, activadas). Mostrar el código en la píldora y taparlo con el teléfono bloqueado o con "ocultar código" activo (`MessageTranslator`, `StandardTranslator`, `CodeText`)
+- [~] 17. Alerta de lluvia: isla corta si hay 60 % o más de probabilidad en las próximas 2 h y no llueve ya; una cada 6 h (`Weather`, `RainAlerts`, `RainIslandController`)
+- [~] 18. Compilación release firmada con la clave de depuración, para actualizar encima sin perder ajustes
+
+Verificación: pruebas unitarias, `assembleRelease`, instalación, `dumpsys meminfo` antes y después (antes: 133 MB de RAM, APK de 108 MB).
+
+Riesgos:
+- Android 15+ puede ocultar los códigos a las apps que leen notificaciones (`RECEIVE_SENSITIVE_NOTIFICATIONS` está en `ignore`). Notificaciones de prueba enviadas por adb no se marcaron como sensibles; un SMS real puede comportarse distinto.
+- La reducción de código puede romper algo que se use por reflexión (métodos ocultos de Bluetooth, JSON de HyperOS).
+
+Estado: escrito e instalado en release, sin commit. 778 pruebas, 0 fallos. APK de 108 a 10 MB. RAM de 133 a 27 MB, medida 35 s después de instalar y sin abrir el panel, así que no es una comparación exacta. Arranca sin cierres, conserva ajustes y permisos, y la píldora del clima funciona.
+
+Falta que el usuario pruebe: código real por SMS o correo, y panel, carga, audífonos y temporizador en release. La lluvia no se puede forzar. Con release ya no funciona `adb shell run-as`; para diagnosticar se instala la versión debug encima.

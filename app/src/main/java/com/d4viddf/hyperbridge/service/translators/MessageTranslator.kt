@@ -44,9 +44,10 @@ class MessageTranslator(
             else -> text
         }
 
+        val shown = codeText(sbn, config, title, displayContent)
         val highlightColor = resolveColor(theme, sbn.packageName, "#FFFFFF")
 
-        val builder = HyperIslandNotification.Builder(context, stableBusinessId(picKey), title)
+        val builder = HyperIslandNotification.Builder(context, stableBusinessId(picKey), shown.title)
 
         // --- CONFIGURATION ---
         builder.applyFloatingPresentation(config.isFloat ?: false, isUpdate)
@@ -69,13 +70,13 @@ class MessageTranslator(
         // Base Info (Shade)
         builder.setBaseInfo(
             type = 2,
-            title = title,
-            content = displayContent
+            title = shown.title,
+            content = shown.content
         )
         builder.setIconTextInfo(
             picKey= picKey,
-            title = title,
-            content = displayContent
+            title = shown.title,
+            content = shown.content
         )
 
         // This template has no text color, so on a light system it would be black on black.
@@ -88,7 +89,8 @@ class MessageTranslator(
         } else {
             builder.setBigIslandInfo(
                 left = ImageTextInfoLeft(1, PicInfo(1, picKey), TextInfo("", "")),
-                right = ImageTextInfoRight(1, PicInfo(1, hiddenKey), TextInfo(title, displayContent))
+                right = if (shown.pill != null) ImageTextInfoRight(type = 2, textInfo = TextInfo(shown.pill, ""))
+                else ImageTextInfoRight(1, PicInfo(1, hiddenKey), TextInfo(title, displayContent))
             )
         }
 

@@ -38,7 +38,7 @@ enum class WeatherKind(val emoji: String, val labelRes: Int) {
 }
 
 /** [time] is the local time at the forecast's location. */
-data class HourForecast(val time: LocalDateTime, val temperature: Int, val emoji: String)
+data class HourForecast(val time: LocalDateTime, val temperature: Int, val emoji: String, val rainPercent: Int? = null)
 
 data class Weather(
     val temperature: Int,
@@ -63,7 +63,7 @@ data class Weather(
             "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
                 "&current=temperature_2m,weather_code,is_day" +
                 "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-                "&hourly=temperature_2m,weather_code,is_day&forecast_hours=12" +
+                "&hourly=temperature_2m,weather_code,is_day,precipitation_probability&forecast_hours=12" +
                 "&forecast_days=1&timezone=auto",
             latitude, longitude
         )
@@ -92,7 +92,8 @@ data class Weather(
                     time = LocalDateTime.parse(time.jsonPrimitive.content),
                     temperature = column("temperature_2m")[i].rounded() ?: return@mapIndexedNotNull null,
                     emoji = WeatherKind.fromCode(column("weather_code")[i].rounded() ?: return@mapIndexedNotNull null)
-                        .emojiAt(column("is_day")[i].rounded() != 0)
+                        .emojiAt(column("is_day")[i].rounded() != 0),
+                    rainPercent = hourly["precipitation_probability"]?.jsonArray?.getOrNull(i)?.rounded()
                 )
             }
         }

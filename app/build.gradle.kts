@@ -20,6 +20,8 @@ android {
 
     buildTypes {
         release {
+            // Personal build: same key as the debug one, so either installs over the other and keeps the settings.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

@@ -167,19 +167,12 @@ class InternalBridgeReplacementRegistry(
 }
 
 object PermanentIslandVisibilityPolicy {
-    fun desiredActive(
-        enabled: Boolean,
-        realNotificationCount: Int,
-        hasNativeIsland: Boolean,
-        hideInLandscape: Boolean,
-        isLandscape: Boolean,
-        // Locked with "Show on Lock Screen" on: HyperOS hides every other island at the cutout on
-        // the keyguard (they render as cards below the clock), so yielding would only leave the
-        // cutout empty. Unlocked, the yield stays — two pills would collide there (#335).
-        keepOnKeyguard: Boolean = false
-    ): Boolean = enabled &&
-            (keepOnKeyguard || (realNotificationCount == 0 && !hasNativeIsland)) &&
-            !(hideInLandscape && isLandscape)
+    /** Other islands do not hide the pill: HyperOS shrinks it to a bubble next to them. */
+    fun desiredActive(enabled: Boolean, hideInLandscape: Boolean, isLandscape: Boolean): Boolean =
+        enabled && !(hideInLandscape && isLandscape)
+
+    /** An update while another island runs could take its place, so the pill is only refreshed alone. */
+    fun mayRefresh(otherIslands: Int, hasNativeIsland: Boolean): Boolean = otherIslands == 0 && !hasNativeIsland
 }
 
 object NotificationLifecyclePolicy {

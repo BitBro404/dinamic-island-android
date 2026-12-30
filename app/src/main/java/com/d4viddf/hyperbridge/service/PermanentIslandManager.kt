@@ -59,7 +59,7 @@ class PermanentIslandManager(
 
     private var isWeatherEnabled = false
     private val weatherSource = WeatherSource(context, scope) {
-        synchronized(this) { if (isIslandActive && pendingDispatchJob == null) dispatchPermanentIsland() }
+        synchronized(this) { if (isIslandActive && pendingDispatchJob == null && mayRefresh()) dispatchPermanentIsland() }
     }
     private var isPermanentIslandEnabled = false
     private var isIslandActive = false
@@ -197,9 +197,12 @@ class PermanentIslandManager(
 
     @Synchronized
     fun onActiveNotificationsChanged(count: Int, hasNative: Boolean = false) {
+        val couldRefresh = mayRefresh()
         currentRealNotifications = count
         hasNativeIsland = hasNative
         updateStateLocked()
+        // HyperOS can hide the pill behind other islands without telling: assert it again when they end.
+        if (!couldRefresh && mayRefresh() && isIslandActive && isPosted) scheduleDispatchLocked()
     }
 
     @Synchronized
@@ -215,24 +218,19 @@ class PermanentIslandManager(
     // re-assert the island even when present: on screen on / unlock / (re)connect, and on the
     // 1-minute tick so a swiped pill comes back. Re-asserting a visible pill is an in-place
     // update HyperOS draws identically (checked frame by frame on HyperOS 4).
-    // The permanent island also steps aside for our own bridged islands (and widgets / the VPN
-    // island). #243 kept 9999 posted underneath them so it was revealed the instant a bridged
-    // island collapsed, which was fine while HyperOS drew one island at a time. HyperOS 3 draws
-    // two: the newest big and the other as a mini island showing only the app icon, so a posted
-    // pill turns into a HyperBridge bubble next to every WhatsApp island (#335). The price is a
-    // ~1 s re-post after the last island goes, and, when the user swipes an island away early,
-    // a gap until its lifecycle timeout (the same moment HyperOS would have hidden it anyway).
+    // The pill stays posted while other islands run. HyperOS 3 draws two: the newest big and the
+    // other as a bubble with its small picture, here the weather. Removing it instead (#335) left
+    // the cutout empty for ~1 s after every island, which looked like the island closing.
     private fun desiredActive(): Boolean {
         val isLandscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         return PermanentIslandVisibilityPolicy.desiredActive(
             enabled = isPermanentIslandEnabled,
-            realNotificationCount = currentRealNotifications,
-            hasNativeIsland = hasNativeIsland,
             hideInLandscape = isHideInLandscapeEnabled,
-            isLandscape = isLandscape,
-            keepOnKeyguard = showOnLockscreen && isKeyguardLocked
+            isLandscape = isLandscape
         )
     }
+
+    private fun mayRefresh() = PermanentIslandVisibilityPolicy.mayRefresh(currentRealNotifications, hasNativeIsland)
 
     fun stop() {
         runCatching { context.unregisterReceiver(screenReceiver) }
@@ -251,8 +249,9 @@ class PermanentIslandManager(
             val jobToCancel = pendingDispatchJob
             pendingDispatchJob = null
             jobToCancel?.cancel()
-            dispatchPermanentIsland()
             isIslandActive = true
+            isPosted = true
+            if (mayRefresh()) dispatchPermanentIsland()
             return
         }
         isIslandActive = isIslandPresent
@@ -287,7 +286,8 @@ class PermanentIslandManager(
             synchronized(this@PermanentIslandManager) {
                 pendingDispatchJob = null
                 // Re-check under the lock: the desired state may have flipped during the delay.
-                if (desiredActive()) {
+                // A posted pill waits for the other islands to end; one that is missing is always added.
+                if (desiredActive() && (!isPosted || mayRefresh())) {
                     dispatchPermanentIsland()
                 }
             }

@@ -309,22 +309,19 @@ class IslandUpdateResolverTest {
     }
 
     @Test
-    fun permanentIslandIsOnlyDesiredWhenNoRealOrNativeIslandExists() {
-        assertTrue(PermanentIslandVisibilityPolicy.desiredActive(true, 0, false, false, false))
-        assertFalse(PermanentIslandVisibilityPolicy.desiredActive(true, 1, false, false, false))
-        assertFalse(PermanentIslandVisibilityPolicy.desiredActive(true, 0, true, false, false))
-        assertFalse(PermanentIslandVisibilityPolicy.desiredActive(true, 0, false, true, true))
-        assertFalse(PermanentIslandVisibilityPolicy.desiredActive(false, 0, false, false, false))
+    fun permanentIslandStaysUnlessDisabledOrHiddenInLandscape() {
+        assertTrue(PermanentIslandVisibilityPolicy.desiredActive(enabled = true, hideInLandscape = false, isLandscape = false))
+        assertTrue(PermanentIslandVisibilityPolicy.desiredActive(enabled = true, hideInLandscape = false, isLandscape = true))
+        assertTrue(PermanentIslandVisibilityPolicy.desiredActive(enabled = true, hideInLandscape = true, isLandscape = false))
+        assertFalse(PermanentIslandVisibilityPolicy.desiredActive(enabled = true, hideInLandscape = true, isLandscape = true))
+        assertFalse(PermanentIslandVisibilityPolicy.desiredActive(enabled = false, hideInLandscape = false, isLandscape = false))
     }
 
     @Test
-    fun permanentIslandHoldsTheCutoutOnTheKeyguardWhileOtherIslandsRun() {
-        // HyperOS hides other islands at the cutout on the keyguard, so yielding leaves it empty.
-        assertTrue(PermanentIslandVisibilityPolicy.desiredActive(true, 1, false, false, false, keepOnKeyguard = true))
-        assertTrue(PermanentIslandVisibilityPolicy.desiredActive(true, 0, true, false, false, keepOnKeyguard = true))
-        // Still disabled, and still respects the landscape preference.
-        assertFalse(PermanentIslandVisibilityPolicy.desiredActive(false, 0, false, false, false, keepOnKeyguard = true))
-        assertFalse(PermanentIslandVisibilityPolicy.desiredActive(true, 1, false, true, true, keepOnKeyguard = true))
+    fun permanentIslandIsOnlyRefreshedWhileAlone() {
+        assertTrue(PermanentIslandVisibilityPolicy.mayRefresh(otherIslands = 0, hasNativeIsland = false))
+        assertFalse(PermanentIslandVisibilityPolicy.mayRefresh(otherIslands = 1, hasNativeIsland = false))
+        assertFalse(PermanentIslandVisibilityPolicy.mayRefresh(otherIslands = 0, hasNativeIsland = true))
     }
 
     @Test

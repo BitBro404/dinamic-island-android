@@ -216,3 +216,9 @@ Notas: publicar y retirar pasan por `OrderedQueue` en `ShizukuManager`; `cancelP
 
 Resultado en el teléfono: 0 fantasmas en 30 intentos, 9 islas como máximo con 40 avisos, ningún observador nuevo en unas 50 publicaciones, 0 cierres, mediana de 18 ms por aviso. 792 pruebas, 0 fallos. La prueba de la caché falla con el código anterior. Versión normal instalada.
 Sin probar en el teléfono: 24 (fallo forzado), 26 (carrera de la sincronización) y 29 (panel con la pantalla apagada).
+
+## Píldora siempre visible (pedido por el usuario)
+
+- [~] 30. La píldora deja de retirarse cuando sale otra isla: HyperOS la reduce a burbuja con el icono del clima. Solo se refresca cuando está sola, para no quitarle el sitio a la otra, y se reafirma al terminar la última. Se sigue ocultando en horizontal si ese ajuste está activo (`PermanentIslandVisibilityPolicy`, `PermanentIslandManager`).
+
+Comprobado en el teléfono con avisos simulados: la píldora sigue publicada, el clima sale como burbuja junto a otra isla y vuelve a su tamaño al terminar. Con dos islas más, HyperOS la tapa (solo dibuja dos). Hasta que carga el clima tras un reinicio, la burbuja es el logo de la app. Falta la confirmación del usuario.

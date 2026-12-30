@@ -92,7 +92,9 @@ import com.d4viddf.hyperbridge.service.translators.WidgetTranslator
 import com.d4viddf.hyperbridge.service.updater.SystemUpdateTimeoutPolicy
 import com.d4viddf.hyperbridge.service.updater.SystemUpdaterClassifier
 import com.d4viddf.hyperbridge.service.vpn.VpnIslandController
+import com.d4viddf.hyperbridge.service.bluetooth.BluetoothIslandController
 import com.d4viddf.hyperbridge.service.charging.ChargingIslandController
+import com.d4viddf.hyperbridge.service.payment.PaymentIslandController
 import com.d4viddf.hyperbridge.service.debugging.DebuggingIslandController
 import com.d4viddf.hyperbridge.service.privacy.PrivacyIndicatorIslandController
 import com.d4viddf.hyperbridge.service.systemtoggles.SystemToggleIslandController
@@ -186,6 +188,10 @@ class NotificationReaderService : NotificationListenerService() {
     private lateinit var vpnIslandController: VpnIslandController
     @Volatile private var chargingIslandActive = false
     private lateinit var chargingIslandController: ChargingIslandController
+    @Volatile private var bluetoothIslandActive = false
+    private lateinit var bluetoothIslandController: BluetoothIslandController
+    @Volatile private var paymentIslandActive = false
+    private lateinit var paymentIslandController: PaymentIslandController
     @Volatile private var debuggingIslandActive = false
     private lateinit var debuggingIslandController: DebuggingIslandController
     @Volatile private var privacyIndicatorIslandActive = false
@@ -449,6 +455,15 @@ class NotificationReaderService : NotificationListenerService() {
             }
         )
         chargingIslandController.start()
+        bluetoothIslandController = BluetoothIslandController(this, serviceScope, preferences) { active ->
+            bluetoothIslandActive = active
+            updatePermanentIsland()
+        }
+        bluetoothIslandController.start()
+        paymentIslandController = PaymentIslandController(this, serviceScope) { active ->
+            paymentIslandActive = active
+            updatePermanentIsland()
+        }
         debuggingIslandController = DebuggingIslandController(
             this,
             serviceScope,
@@ -1225,7 +1240,7 @@ class NotificationReaderService : NotificationListenerService() {
 
     private fun logStateChange(isLandscape: Boolean) {
         val orientation = if (isLandscape) "Landscape" else "Portrait"
-        val isIslandExhibited = activeIslands.isNotEmpty() || activeWidgets.isNotEmpty() || vpnIslandActive || chargingIslandActive || debuggingIslandActive || privacyIndicatorIslandActive || systemToggleIslandActive || nativeIslands.hasFresh() || permanentIslandManager.isIslandActive()
+        val isIslandExhibited = activeIslands.isNotEmpty() || activeWidgets.isNotEmpty() || vpnIslandActive || chargingIslandActive || paymentIslandActive || bluetoothIslandActive || debuggingIslandActive || privacyIndicatorIslandActive || systemToggleIslandActive || nativeIslands.hasFresh() || permanentIslandManager.isIslandActive()
         val islandState = if (isIslandExhibited) "Showing Island" else "No Island"
         Log.d(TAG, "State: $orientation | $islandState")
     }
@@ -1331,7 +1346,8 @@ class NotificationReaderService : NotificationListenerService() {
 
     private fun controllerIslandCount(): Int =
         (if (vpnIslandActive) 1 else 0) + (if (chargingIslandActive) 1 else 0) + (if (debuggingIslandActive) 1 else 0) +
-            (if (privacyIndicatorIslandActive) 1 else 0) + (if (systemToggleIslandActive) 1 else 0)
+            (if (privacyIndicatorIslandActive) 1 else 0) + (if (systemToggleIslandActive) 1 else 0) + (if (paymentIslandActive) 1 else 0) +
+            (if (bluetoothIslandActive) 1 else 0)
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -1352,6 +1368,7 @@ class NotificationReaderService : NotificationListenerService() {
         sbn?.let {
             if (::vpnIslandController.isInitialized) vpnIslandController.onSourceNotificationPosted(it)
             if (::debuggingIslandController.isInitialized) debuggingIslandController.onSourceNotificationPosted(it)
+            if (::paymentIslandController.isInitialized && paymentIslandController.onSourceNotificationPosted(it)) return
             if (it.packageName != packageName) {
                 if (trackNativeIsland(it)) updatePermanentIsland()
             }
@@ -1751,6 +1768,14 @@ class NotificationReaderService : NotificationListenerService() {
                 return
             }
             val type = NotificationType.valueOf(enabledTypeName)
+            // HyperOS already draws its own animated player for these; a second island would only
+            // sit behind it and keep the resting pill (and its weather) hidden after a pause.
+            if (type == NotificationType.MEDIA && matchedCustomTranslator == null &&
+                extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+            ) {
+                DiagnosticsStore.record(type.name, "ignored", sbn.packageName, "native-media-island")
+                return
+            }
             val isSavedScreenRecording = isSavedScreenRecordingNotification(sbn)
             val isMessagingLifecycle = isMessagingLifecycleEvent(sbn, type, resolvedContent)
 
@@ -3046,6 +3071,8 @@ class NotificationReaderService : NotificationListenerService() {
                     // reconciliation pass and cancel its backing island.
                     if (id == VpnIslandController.NOTIFICATION_ID) continue
                     if (id == ChargingIslandController.NOTIFICATION_ID) continue
+                    if (id == PaymentIslandController.NOTIFICATION_ID) continue
+                    if (id == BluetoothIslandController.NOTIFICATION_ID) continue
                     if (id == ChargingIslandController.LOCKSCREEN_NOTIFICATION_ID) continue
                     if (id == DebuggingIslandController.NOTIFICATION_ID) continue
                     if (id == PrivacyIndicatorIslandController.NOTIFICATION_ID) continue
@@ -3093,6 +3120,8 @@ class NotificationReaderService : NotificationListenerService() {
         DiagnosticsStore.setServiceConnected(false)
         if (::vpnIslandController.isInitialized) vpnIslandController.stop()
         if (::chargingIslandController.isInitialized) chargingIslandController.stop()
+        if (::paymentIslandController.isInitialized) paymentIslandController.stop()
+        if (::bluetoothIslandController.isInitialized) bluetoothIslandController.stop()
         if (::debuggingIslandController.isInitialized) debuggingIslandController.stop()
         if (::privacyIndicatorIslandController.isInitialized) privacyIndicatorIslandController.stop()
         if (::systemToggleIslandController.isInitialized) systemToggleIslandController.stop()

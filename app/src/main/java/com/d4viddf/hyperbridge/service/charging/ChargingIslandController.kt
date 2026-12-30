@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -69,6 +70,8 @@ class ChargingIslandController(
     private var lockscreenShownState: ChargingState? = null
     private var reportedActive = false
     private var pollJob: Job? = null
+    private var hideJob: Job? = null
+    private val announcement = ChargingAnnouncement(VISIBLE_MS)
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -221,19 +224,39 @@ class ChargingIslandController(
         return recentCurrentSamples.average().toInt()
     }
 
-    private suspend fun refresh(recheckLockscreen: Boolean = false) = mutex.withLock {
+    private suspend fun refresh(recheckLockscreen: Boolean = false): Unit = mutex.withLock {
         if (!enabled) return@withLock
         // SystemUI drops keyguard islands at lock time when AOD is on; repost on wake if so.
         if (recheckLockscreen && lockscreenShownState != null && !lockscreenIslandAlive()) {
             lockscreenShownState = null
         }
         val state = currentState()
+        val announcing = announcement.isVisible(state != null, SystemClock.elapsedRealtime())
         if (state == null) {
             clear()
             return@withLock
         }
+        if (showLockscreenIsland(state)) {
+            ensurePolling()
+            return@withLock
+        }
+        if (!announcing) {
+            pollJob?.cancel()
+            pollJob = null
+            if (notificationPosted) {
+                notificationPosted = false
+                shownState = null
+            }
+            cancelIsland()
+            return@withLock
+        }
         ensurePolling()
-        if (showLockscreenIsland(state)) return@withLock
+        if (hideJob?.isActive != true) {
+            hideJob = scope.launch {
+                delay(VISIBLE_MS.milliseconds)
+                refresh()
+            }
+        }
         if (state != shownState || !notificationPosted) render(state)
     }
 
@@ -331,6 +354,7 @@ class ChargingIslandController(
     }
 
     private fun clear() {
+        hideJob?.cancel()
         pollJob?.cancel()
         pollJob = null
         recentCurrentSamples.clear()
@@ -341,6 +365,7 @@ class ChargingIslandController(
     }
 
     private fun cancelIsland() {
+        if (!reportedActive) return
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
         setReportedActive(false)
     }
@@ -356,6 +381,7 @@ class ChargingIslandController(
         val NOTIFICATION_ID = ChargingTranslator.BUSINESS.hashCode()
         val LOCKSCREEN_NOTIFICATION_ID = (ChargingTranslator.BUSINESS + "_lockscreen").hashCode()
         private const val POLL_INTERVAL_MS = 5_000L
+        private const val VISIBLE_MS = 6_000L
         private const val MAX_CURRENT_SAMPLES = 4
 
         private const val ACTION_QUICK_CHARGE_TYPE = "miui.intent.action.ACTION_QUICK_CHARGE_TYPE"

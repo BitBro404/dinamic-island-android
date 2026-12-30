@@ -4,9 +4,9 @@
 
     <!-- Island content sources (issue #273): other apps must hold this to drive a micro-widget. -->
     <permission
-        android:name="com.d4viddf.hyperbridge.permission.UPDATE_SOURCE"
+        android:name="${applicationId}.permission.UPDATE_SOURCE"
         android:protectionLevel="normal" />
-    <uses-permission android:name="com.d4viddf.hyperbridge.permission.UPDATE_SOURCE" />
+    <uses-permission android:name="${applicationId}.permission.UPDATE_SOURCE" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
@@ -18,6 +18,18 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Weather in the resting pill: rounded coordinates go to api.open-meteo.com, nothing else. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+
+    <!-- Name and battery of earphones or a watch when they connect. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Brightness slider in the quick panel. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <queries>
         <intent>
@@ -45,7 +57,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="HyperBridge iOS"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
@@ -89,7 +101,7 @@
 
         <service
             android:name=".service.NotificationReaderService"
-            android:label="HyperBridge Listener"
+            android:label="HyperBridge iOS"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true"
             android:directBootAware="true">
@@ -111,6 +123,14 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
+            android:name=".ui.panel.PanelActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.HyperBridge.Transparent" />
 
         <activity
             android:name=".ui.screens.theme.ThemeInstallerActivity"
@@ -204,7 +224,7 @@
         <receiver
             android:name=".receiver.UpdateSourceReceiver"
             android:exported="true"
-            android:permission="com.d4viddf.hyperbridge.permission.UPDATE_SOURCE">
+            android:permission="${applicationId}.permission.UPDATE_SOURCE">
             <intent-filter>
                 <action android:name="com.d4viddf.hyperbridge.action.UPDATE_SOURCE" />
             </intent-filter>

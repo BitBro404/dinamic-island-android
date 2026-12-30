@@ -1,5 +1,8 @@
 package com.d4viddf.hyperbridge.ui.screens.settings
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +37,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
+import com.d4viddf.hyperbridge.service.bluetooth.BluetoothIslandController
+import com.d4viddf.hyperbridge.service.weather.WeatherSource
 import com.d4viddf.hyperbridge.ui.components.PermanentIslandPreview
 import com.d4viddf.hyperbridge.ui.theme.HyperBridgeTheme
 import kotlinx.coroutines.launch
@@ -51,7 +56,37 @@ fun PermanentIslandConfigScreen(
     val hideInLandscape by prefs.hidePermanentIslandLandscapeFlow.collectAsState(initial = false)
     val showOnLockscreen by prefs.permanentIslandOnLockscreenFlow.collectAsState(initial = false)
 
+    val showWeather by prefs.weatherIslandFlow.collectAsState(initial = false)
+    // Android only offers "all the time" once approximate location is already granted.
+    val backgroundLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        scope.launch { prefs.setWeatherIsland(granted) }
+    }
+    val approximateLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) backgroundLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    }
+
+    val showBluetooth by prefs.bluetoothIslandFlow.collectAsState(initial = false)
+    val bluetoothPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        scope.launch { prefs.setBluetoothIsland(granted) }
+    }
+
     PermanentIslandConfigContent(
+        showBluetooth = showBluetooth,
+        onShowBluetoothChange = { show ->
+            if (show && !BluetoothIslandController.hasPermission(context)) {
+                bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                scope.launch { prefs.setBluetoothIsland(show) }
+            }
+        },
+        showWeather = showWeather,
+        onShowWeatherChange = { show ->
+            if (show && !WeatherSource.hasLocationPermission(context)) {
+                approximateLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            } else {
+                scope.launch { prefs.setWeatherIsland(show) }
+            }
+        },
         isEnabled = isEnabled,
         islandWidth = islandWidth,
         hideInLandscape = hideInLandscape,
@@ -83,6 +118,10 @@ fun PermanentIslandConfigScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PermanentIslandConfigContent(
+    showBluetooth: Boolean,
+    onShowBluetoothChange: (Boolean) -> Unit,
+    showWeather: Boolean,
+    onShowWeatherChange: (Boolean) -> Unit,
     isEnabled: Boolean,
     islandWidth: Int,
     hideInLandscape: Boolean,
@@ -209,6 +248,54 @@ fun PermanentIslandConfigContent(
                                 onCheckedChange = onShowOnLockscreenChange
                             )
                         }
+
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                                Text(
+                                    text = stringResource(R.string.weather_island_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                                )
+                                Text(
+                                    text = stringResource(R.string.weather_island_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = showWeather,
+                                onCheckedChange = onShowWeatherChange
+                            )
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                                Text(
+                                    text = stringResource(R.string.bluetooth_island_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                                )
+                                Text(
+                                    text = stringResource(R.string.bluetooth_island_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = showBluetooth,
+                                onCheckedChange = onShowBluetoothChange
+                            )
+                        }
                     }
                 }
             }
@@ -227,6 +314,10 @@ fun PermanentIslandConfigContent(
 fun PermanentIslandConfigScreenPreview() {
     HyperBridgeTheme {
         PermanentIslandConfigContent(
+            showBluetooth = true,
+            onShowBluetoothChange = {},
+            showWeather = true,
+            onShowWeatherChange = {},
             isEnabled = true,
             islandWidth = 10,
             hideInLandscape = false,

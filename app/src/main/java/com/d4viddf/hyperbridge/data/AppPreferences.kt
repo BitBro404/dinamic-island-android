@@ -938,9 +938,12 @@ class AppPreferences internal constructor(
     private val PERMANENT_ISLAND_WIDTH = "permanent_island_width"
     private val HIDE_PERMANENT_ISLAND_LANDSCAPE = "hide_permanent_island_landscape"
     private val PERMANENT_ISLAND_ON_LOCKSCREEN = "permanent_island_on_lockscreen"
+    private val WEATHER_ISLAND = "weather_island"
+    private val BLUETOOTH_ISLAND = "bluetooth_island"
+    private val PANEL_APPS = "panel_apps"
 
     val isPermanentIslandEnabledFlow: Flow<Boolean> = dao.getSettingFlow(SHOW_PERMANENT_ISLAND)
-        .map { it?.toBoolean() ?: false }
+        .map { it?.toBoolean() ?: true }
 
     val permanentIslandWidthFlow: Flow<Int> = dao.getSettingFlow(PERMANENT_ISLAND_WIDTH)
         .map { it?.toIntOrNull() ?: 0 }
@@ -950,6 +953,27 @@ class AppPreferences internal constructor(
 
     val permanentIslandOnLockscreenFlow: Flow<Boolean> = dao.getSettingFlow(PERMANENT_ISLAND_ON_LOCKSCREEN)
         .map { it?.toBoolean() ?: false }
+
+    val weatherIslandFlow: Flow<Boolean> = dao.getSettingFlow(WEATHER_ISLAND)
+        .map { it?.toBoolean() ?: false }
+
+    suspend fun setWeatherIsland(value: Boolean) {
+        save(WEATHER_ISLAND, value.toString())
+    }
+
+    val bluetoothIslandFlow: Flow<Boolean> = dao.getSettingFlow(BLUETOOTH_ISLAND)
+        .map { it?.toBoolean() ?: false }
+
+    suspend fun setBluetoothIsland(value: Boolean) {
+        save(BLUETOOTH_ISLAND, value.toString())
+    }
+
+    val panelAppsFlow: Flow<List<String>> = dao.getSettingFlow(PANEL_APPS)
+        .map { saved -> saved.orEmpty().split(",").filter { it.isNotBlank() } }
+
+    suspend fun setPanelApps(packages: List<String>) {
+        save(PANEL_APPS, packages.joinToString(","))
+    }
 
     suspend fun setPermanentIslandEnabled(value: Boolean) {
         save(SHOW_PERMANENT_ISLAND, value.toString())

@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.receiver
 
+import com.d4viddf.hyperbridge.BuildConfig
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -89,7 +90,7 @@ class UpdateSourceReceiver : BroadcastReceiver() {
         private const val TAG = "HyperBridgeSources"
 
         const val ACTION_UPDATE_SOURCE = "com.d4viddf.hyperbridge.action.UPDATE_SOURCE"
-        const val PERMISSION_UPDATE_SOURCE = "com.d4viddf.hyperbridge.permission.UPDATE_SOURCE"
+        const val PERMISSION_UPDATE_SOURCE = "${BuildConfig.APPLICATION_ID}.permission.UPDATE_SOURCE"
 
         const val EXTRA_SOURCE_ID = "source_id"
         const val EXTRA_OWNER_PACKAGE = "owner_package"

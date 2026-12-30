@@ -10,7 +10,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.d4viddf.hyperbridge"
+        applicationId = "com.d4viddf.hyperbridge.ios"
         minSdk = 35
         targetSdk = 37
         versionCode = 49

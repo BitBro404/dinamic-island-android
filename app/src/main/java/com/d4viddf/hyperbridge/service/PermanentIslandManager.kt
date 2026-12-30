@@ -3,6 +3,7 @@ package com.d4viddf.hyperbridge.service
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,15 +12,24 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.createBitmap
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.integration.xiaomi.HyperIslandProtocolOptions
 import com.d4viddf.hyperbridge.integration.xiaomi.KEYGUARD_ISLAND_PROPERTY
 import com.d4viddf.hyperbridge.integration.xiaomi.buildJsonParam
 import com.d4viddf.hyperbridge.models.HyperIslandData
+import com.d4viddf.hyperbridge.service.weather.Weather
+import com.d4viddf.hyperbridge.service.weather.WeatherSource
+import com.d4viddf.hyperbridge.ui.panel.PanelActivity
 import com.d4viddf.hyperbridge.util.ShizukuManager
+import com.d4viddf.hyperbridge.util.emojiBitmap
+import io.github.d4viddf.hyperisland_kit.HyperAction
 import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
 import io.github.d4viddf.hyperisland_kit.models.ImageTextInfoLeft
+import io.github.d4viddf.hyperisland_kit.HyperPicture
+import io.github.d4viddf.hyperisland_kit.models.ImageTextInfoRight
+import io.github.d4viddf.hyperisland_kit.models.PicInfo
 import io.github.d4viddf.hyperisland_kit.models.TextInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -42,8 +52,15 @@ class PermanentIslandManager(
         // island. Delaying the post lets HyperOS finish tearing that island down,
         // otherwise it can swallow the re-post and leave 9999 posted but hidden.
         private const val DISPATCH_DELAY_MS = 700L
+        private const val ACTION_PANEL = "open_panel"
+        private const val PIC_WEATHER = "weather_icon"
+        private const val PIC_BADGE_BLANK = "weather_badge_blank"
     }
 
+    private var isWeatherEnabled = false
+    private val weatherSource = WeatherSource(context, scope) {
+        synchronized(this) { if (isIslandActive && pendingDispatchJob == null) dispatchPermanentIsland() }
+    }
     private var isPermanentIslandEnabled = false
     private var isIslandActive = false
     private var currentRealNotifications = 0
@@ -100,6 +117,11 @@ class PermanentIslandManager(
                     dispatchPermanentIsland()
                 } else {
                     updateStateLocked()
+                    // The property only counts when the island is added, so switch it with a re-post.
+                    if (showOnLockscreen && isIslandActive && isPosted) {
+                        removePermanentIsland()
+                        scheduleDispatchLocked()
+                    }
                 }
             }
         }
@@ -117,6 +139,17 @@ class PermanentIslandManager(
                     if (isPermanentIslandEnabled != enabled) {
                         isPermanentIslandEnabled = enabled
                         updateStateLocked()
+                    }
+                }
+            }
+        }
+        scope.launch {
+            preferences.weatherIslandFlow.collectLatest { enabled ->
+                synchronized(this@PermanentIslandManager) {
+                    if (isWeatherEnabled != enabled) {
+                        isWeatherEnabled = enabled
+                        if (enabled) weatherSource.refreshIfStale() else weatherSource.clear()
+                        if (isIslandActive) dispatchPermanentIsland()
                     }
                 }
             }
@@ -209,6 +242,7 @@ class PermanentIslandManager(
     fun reconcile(count: Int, hasNative: Boolean, isIslandPresent: Boolean, refresh: Boolean) {
         currentRealNotifications = count
         hasNativeIsland = hasNative
+        if (refresh && isWeatherEnabled && powerManager?.isInteractive == true) weatherSource.refreshIfStale()
         val shouldShow = desiredActive()
         val isLandscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (shouldShow && isIslandPresent && refresh) {
@@ -281,15 +315,21 @@ class PermanentIslandManager(
             // Only big paramislands with empty values for textonleft and picKey = null
             // Use width spaces to change width
             val emptyString = "\u00A0".repeat(currentWidth)
-            builder.setBigIslandInfo(
-                left = ImageTextInfoLeft(1, null, TextInfo(emptyString, emptyString)),
-                right = null
-            )
-            builder.setSmallIsland("")
+            val weather = if (isWeatherEnabled) weatherSource.current() else null
+            if (weather != null) {
+                addWeather(builder, weather)
+            } else {
+                builder.setBigIslandInfo(
+                    left = ImageTextInfoLeft(1, null, TextInfo(emptyString, emptyString)),
+                    right = null
+                )
+                builder.setSmallIsland("")
+            }
 
             val resourceBundle = builder.buildResourceBundle()
-            // Property 0 keeps HyperOS drawing the pill over the keyguard; 1 is the toolkit default.
-            val islandProperty = if (showOnLockscreen) KEYGUARD_ISLAND_PROPERTY else 1
+            // Property 0 keeps HyperOS drawing the pill over the keyguard, but such an island ignores
+            // taps, so it is only used while locked; 1 is the toolkit default.
+            val islandProperty = if (showOnLockscreen && isKeyguardLocked) KEYGUARD_ISLAND_PROPERTY else 1
             val data = HyperIslandData(
                 resourceBundle,
                 builder.buildJsonParam(HyperIslandProtocolOptions(islandProperty = islandProperty))
@@ -299,6 +339,7 @@ class PermanentIslandManager(
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle("Permanent Island")
                 .setContentText("Empty Island")
+                .setContentIntent(panelIntent())
                 .setPriority(NotificationCompat.PRIORITY_MIN)
                 .setOngoing(true)
 
@@ -312,6 +353,49 @@ class PermanentIslandManager(
         } catch (e: Exception) {
             Log.e(TAG, "Error dispatching permanent island", e)
         }
+    }
+
+    private fun panelIntent(): PendingIntent = PendingIntent.getActivity(
+        context,
+        PERMANENT_BRIDGE_ID,
+        Intent(context, PanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    private fun addWeather(builder: HyperIslandNotification, weather: Weather) {
+        builder.addPicture(HyperPicture(PIC_WEATHER, emojiBitmap(weather.emoji)))
+        builder.addPicture(HyperPicture(PIC_BADGE_BLANK, createBitmap(96, 96)))
+        builder.setBackground(picKey = null, color = "#000000", type = 1)
+        builder.setChatInfo(
+            title = listOfNotNull(weather.city, "${weather.temperature}°").joinToString(" · "),
+            content = listOfNotNull(
+                context.getString(weather.kind.labelRes),
+                context.getString(R.string.weather_island_range, weather.max, weather.min),
+                weather.rainPercent?.let { context.getString(R.string.weather_island_rain, it) }
+            ).joinToString(" · "),
+            pictureKey = PIC_WEATHER,
+            appPkg = PIC_BADGE_BLANK,
+            titleColor = "#FFFFFF",
+            titleColorDark = "#FFFFFF",
+            contentColor = "#8E8E93",
+            contentColorDark = "#8E8E93"
+        )
+        val openPanel = HyperAction(
+            key = ACTION_PANEL,
+            title = context.getString(R.string.panel_open),
+            icon = null,
+            pendingIntent = panelIntent(),
+            actionIntentType = 1,
+            actionBgColor = "#2C2C2E",
+            titleColor = "#FFFFFF"
+        )
+        builder.setTextButtons(openPanel)
+        builder.addHiddenAction(openPanel)
+        builder.setBigIslandInfo(
+            left = ImageTextInfoLeft(1, PicInfo(1, PIC_WEATHER), TextInfo("", "")),
+            right = ImageTextInfoRight(type = 2, textInfo = TextInfo("${weather.temperature}°", ""))
+        )
+        builder.setSmallIsland(PIC_WEATHER)
     }
 
     private fun removePermanentIsland() {

@@ -1,0 +1,121 @@
+# Plan: HyperBridge iOS
+
+Estado: segunda versión terminada y validada por el usuario. Rama `feat/ios-island`, sin commit.
+
+## Objetivo
+
+App separada, basada en HyperBridge 0.6.1 (Apache-2.0), con la isla de HyperOS lo más parecida posible a la de un iPhone. Incluye aviso de pago de Google Wallet y clima local.
+
+## Hechos comprobados
+
+- Teléfono: Redmi Note 14 Pro 5G (malachite), HyperOS 3, Android 16, protocolo de isla 3.
+- HyperOS dibuja la isla; la app solo envía contenido (`miui.focus.param`).
+- Wallet (`com.google.android.apps.walletnfcrel`) está instalado y es la app de pago por defecto. Su canal de compras es `tapandpay.transactions.low`, con importancia alta.
+- El NFC estaba apagado al revisar el teléfono.
+- El proveedor de Clima de Xiaomi (`content://weather`) no devolvió datos en ninguna ruta probada.
+- La app original no pide `INTERNET` ni ubicación.
+- La app original declara el permiso `com.d4viddf.hyperbridge.permission.UPDATE_SOURCE`. Dos apps con firmas distintas no pueden declarar el mismo permiso: hay que renombrarlo.
+
+## Supuestos por comprobar
+
+- HyperOS acepta islas de un paquete con otro nombre (tarea 1; si falla, se para y se consulta).
+- Tocar la píldora de reposo puede abrir un panel propio. Se comprueba también en la tarea 1.
+- El aviso de compra de Wallet trae comercio e importe. Se confirma con un pago real.
+
+## Alcance
+
+1. Paquete `com.d4viddf.hyperbridge.ios`, nombre "HyperBridge iOS", permiso renombrado.
+2. Píldora negra permanente activada de fábrica.
+3. Música: isla nativa de HyperOS. La app ignora los avisos con MediaSession, salvo que haya un traductor personalizado.
+4. Pago: al llegar el aviso del canal de compras, isla con marca verde, comercio e importe, unos segundos. No se guarda ni se envía ningún dato del pago.
+5. Clima: icono a la izquierda y temperatura a la derecha en la píldora de reposo. Al tocar: ciudad, estado, máxima, mínima y probabilidad de lluvia.
+   - Fuente: Open-Meteo, por HTTPS y sin cuenta ni clave.
+   - Ubicación aproximada, redondeada a 2 decimales (cerca de 1 km). Actualización cada 30 minutos como mucho.
+   - Nombre de ciudad con `Geocoder` de Android.
+   - Permisos nuevos: `INTERNET`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`. El usuario concede los de ubicación.
+
+### Segunda versión (depende de que la primera funcione)
+
+6. Panel propio al tocar la píldora de reposo: clima, brillo, volumen, linterna, accesos a apps y memoria libre.
+7. Batería de audífonos y reloj Bluetooth al conectarse (permiso `BLUETOOTH_CONNECT`).
+8. Llamadas, temporizador, carga, descargas y mensajes con aspecto iOS. La base ya trae los traductores.
+9. Botón "Liberar memoria", opcional y manual, sobre una lista de apps elegida por el usuario. Requiere Shizuku. Usa `am kill`, que solo cierra procesos en segundo plano, no `force-stop`.
+
+Referencias funcionales, sin copiar código ni recursos: Material Capsule (`com.pryshedko.mtisland`) y Dynamic Notch (`com.dynamicisland.notchscreenview`).
+
+## Exclusiones
+
+- Cierre automático de apps: Android las vuelve a abrir y gasta más batería.
+- Isla dibujada con servicio de accesibilidad: chocaría con la de HyperOS.
+
+- Animaciones y gestos de iOS: los controla HyperOS.
+- Detectar pagos NFC sin aviso de Wallet: Android no los comunica a otras apps.
+- Publicación en tiendas. Dependencias nuevas: ninguna.
+
+## Archivos
+
+- `app/build.gradle.kts`, `AndroidManifest.xml`, `strings.xml`
+- `data/AppPreferences.kt`
+- `service/PermanentIslandManager.kt`, `service/NotificationReaderService.kt`
+- `service/translators/MediaTranslator.kt`
+- Nuevos: `service/translators/PaymentTranslator.kt`, `service/weather/` (consulta y estado)
+- Una entrada en ajustes para el permiso de ubicación
+- Autoreferencias a `com.d4viddf.hyperbridge` en `ThemeInstallerActivity.kt` y `TranslatorViewModel.kt`
+
+## Tareas
+
+- [x] 0. Instalar JDK 21 y SDK de Android
+- [x] 1. Renombrar el paquete, instalar y comprobar que HyperOS muestra la isla
+- [x] 2. Píldora permanente de fábrica (depende de 1)
+- [x] 3. Música: se deja a HyperOS, que ya dibuja carátula y barras animadas. El diseño propio se retiró por redundante
+- [x] 4. Pago, con pruebas unitarias del filtro de canal (depende de 1)
+- [x] 5. Clima, con pruebas unitarias de lectura de JSON y redondeo (depende de 2)
+- [x] 6. Probar en el teléfono con capturas
+- [x] 7. Segunda versión aprobada, sin el botón de cerrar apps: carga breve (6 s), batería Bluetooth, color de llamadas y temporizador, panel al tocar la tarjeta
+
+## Aceptación y verificación
+
+- La app original sigue instalada y con sus datos.
+- `./gradlew assembleDebug testDebugUnitTest` sin fallos nuevos respecto a la base.
+- Capturas de reposo, música, pago y clima. El pago se simula en pruebas y se confirma con una compra real del usuario.
+- Un aviso de Wallet que no sea del canal de compras no muestra "pago".
+- Sin red o sin ubicación, la píldora queda negra y vacía, sin errores.
+
+## Riesgos
+
+- La app lee notificaciones y ahora tendría internet. Mitigación: la única conexión es a Open-Meteo y solo lleva coordenadas redondeadas.
+- El aviso de Wallet puede significar pago autorizado, no liquidado.
+- HyperOS puede cerrar la app si no tiene inicio automático y batería sin restricciones.
+
+## Verificado
+
+- HyperOS muestra la isla de `com.d4viddf.hyperbridge.ios` (captura de la píldora negra).
+- `./gradlew assembleDebug testDebugUnitTest`: 756 pruebas, 0 fallos.
+- Open-Meteo responde con el formato que lee la app.
+
+- Pago simulado: se expande con marca verde, comercio e importe, se encoge con el importe y vuelve la píldora.
+- Clima: icono y temperatura en la píldora; detalles al tocarla (confirmado por el usuario).
+- Música: HyperOS muestra su isla animada aunque la app publique la suya.
+
+## Sin verificar
+
+- Texto real del aviso de compra de Wallet.
+
+## Notas
+
+- Las islas de carga, USB o VPN esconden el clima mientras están activas.
+- "Pausar islas" (ajustes, No molestar) hace que la app ignore los avisos, incluidos los que no son de pago.
+- Xiaomi bloquea `adb shell input`; los toques los hace el usuario.
+- No capturar la pantalla por debajo de la barra de estado: aparecen mensajes privados.
+
+## Siguiente paso
+
+El usuario prueba en el teléfono: carga al enchufar, batería de audífonos o reloj, panel (se abre al tocar la tarjeta expandida del clima) y color de llamadas y temporizador.
+
+## Hallazgo: la píldora no respondía a toques
+
+HyperOS marca como temporal (`tempShow`) toda isla añadida con `islandProperty = 0` y no le entrega toques. La píldora usaba 0 siempre que "mostrar en pantalla de bloqueo" estaba activo. Ahora usa 0 solo con el teléfono bloqueado y se vuelve a publicar al bloquear o desbloquear, porque la propiedad solo cuenta al añadirla. Falta que el usuario confirme la tarjeta, el botón **Abrir panel** y el cambio al bloquear y desbloquear.
+
+El panel muestra además los audífonos y relojes conectados con su batería (`BluetoothIslandController.connectedDevices`), leída con métodos ocultos de Android. Confirmado por el usuario.
+
+Confirmado por el usuario: tarjeta del clima al tocar la píldora, isla de carga, batería de audífonos, controles del panel y toque tras desbloquear. Pendiente de una ocasión real: color de llamada y temporizador, y compra con Wallet.

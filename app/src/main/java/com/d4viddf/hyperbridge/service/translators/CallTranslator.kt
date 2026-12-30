@@ -112,7 +112,7 @@ class CallTranslator(
 
         builder.setSmallIsland(picKey)
 
-        val highlight = resolveColor(theme, sbn.packageName, "#FFFFFF")
+        val highlight = if (theme == null) "#34C759" else resolveColor(theme, sbn.packageName, "#34C759")
         builder.setIslandConfig(
             timeout = IslandLifetimePolicy.sourceOwnedTimeout(NotificationType.CALL),
             highlightColor = highlight,

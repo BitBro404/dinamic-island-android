@@ -102,6 +102,19 @@
         </receiver>
 
         <service
+            android:name=".service.gesture.IslandGestureService"
+            android:exported="false"
+            android:label="@string/island_gestures_service"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/island_gesture_service" />
+        </service>
+
+        <service
             android:name=".service.NotificationReaderService"
             android:label="HyperBridge iOS"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
@@ -128,6 +141,14 @@
 
         <activity
             android:name=".ui.panel.PanelActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.HyperBridge.Panel" />
+
+        <activity
+            android:name=".ui.panel.WeatherActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"

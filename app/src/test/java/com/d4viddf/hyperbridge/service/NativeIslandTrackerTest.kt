@@ -142,4 +142,30 @@ class NativeIslandTrackerTest {
         tracker.note("b")
         assertEquals(setOf("a", "b"), tracker.keys().toSet())
     }
+
+    @Test
+    fun swipingTwiceBringsThePlayerBack() {
+        val tracker = NativeIslandTracker(clock = { 1_000L })
+        assertFalse(tracker.setAside(true))
+        tracker.note("music", live = true)
+        assertTrue(tracker.setAside(true))
+        assertFalse(tracker.hasFresh())
+        assertTrue(tracker.hasSetAside())
+        assertTrue(tracker.setAside(false))
+        assertTrue(tracker.hasFresh())
+        assertFalse(tracker.hasSetAside())
+        assertFalse(tracker.setAside(false))
+    }
+
+    @Test
+    fun aPlayerSetAsideStaysThereUntilItsPlaybackChanges() {
+        val tracker = NativeIslandTracker(clock = { 1_000L })
+        tracker.note("music", live = true)
+        tracker.setAside(true)
+        tracker.note("music", live = true)
+        assertFalse(tracker.hasFresh())
+        tracker.note("music", yieldMs = 0L, live = false)
+        tracker.note("music", live = true)
+        assertTrue(tracker.hasFresh())
+    }
 }

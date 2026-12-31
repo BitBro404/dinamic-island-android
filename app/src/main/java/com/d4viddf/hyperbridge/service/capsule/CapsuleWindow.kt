@@ -1,0 +1,219 @@
+package com.d4viddf.hyperbridge.service.capsule
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.SystemClock
+import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.WindowInsets
+import android.view.WindowManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.d4viddf.hyperbridge.service.NotificationReaderService
+import com.d4viddf.hyperbridge.service.weather.WeatherSource
+
+/**
+ * Capsule drawn by the app over the island of HyperOS. At rest it lets touches through to the gesture
+ * strip and its window is as tall as the status bar; it only grows while the card is open.
+ */
+class CapsuleWindow(
+    private val context: Context,
+    private val nowPlaying: NowPlayingSource,
+    /** The card has buttons under the gesture strip, so the strip has to step aside while it is open. */
+    private val onExpanded: (Boolean) -> Unit
+) {
+    private val windowManager = context.getSystemService(WindowManager::class.java)
+    private var view: ComposeView? = null
+    private var owner: Owner? = null
+    private lateinit var params: WindowManager.LayoutParams
+
+    var style by mutableStateOf(CapsuleStyle())
+    private var isExpanded by mutableStateOf(false)
+    /** The card opened by itself and closes by itself, so touches elsewhere leave it alone. */
+    private var isAnnouncing = false
+    private var chosen by mutableStateOf<CapsulePolicy.Slot?>(null)
+    private var chosenAt = 0L
+
+    private fun order(music: NowPlaying?, islands: List<CapsuleIsland>, hasWeather: Boolean): List<CapsulePolicy.Slot> =
+        CapsulePolicy.order(islands.map { CapsulePolicy.Island(it.id, it.since) }, music?.since, hasWeather)
+
+    /** What there is to show, the one in front first. */
+    private fun slots(music: NowPlaying?, islands: List<CapsuleIsland>, hasWeather: Boolean): List<CapsulePolicy.Slot> {
+        val newest = (islands.map { it.since } + listOfNotNull(music?.since)).maxOrNull() ?: 0L
+        return CapsulePolicy.lead(order(music, islands, hasWeather), newest, chosen, chosenAt)
+    }
+
+    private fun slots() = slots(nowPlaying.current.value, CapsuleIslands.state.value.islands, WeatherSource.latest.value != null)
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun show() {
+        if (view != null) return
+        val metrics = windowManager.maximumWindowMetrics
+        val barHeight = metrics.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
+        ).top
+        if (barHeight <= 0) return
+        collapse()
+        params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            barHeight,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            title = "IslandCapsule"
+        }
+        val newOwner = Owner()
+        val newView = ComposeView(context).apply {
+            setViewTreeLifecycleOwner(newOwner)
+            setViewTreeSavedStateRegistryOwner(newOwner)
+            setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && !isAnnouncing) collapse()
+                false
+            }
+            setContent {
+                Capsule(
+                    nowPlaying = nowPlaying,
+                    style = style,
+                    barHeightPx = barHeight,
+                    slotsOf = ::slots,
+                    isExpanded = isExpanded,
+                    onCollapse = ::collapse,
+                    onResize = ::resize,
+                    onAnnounce = ::announce,
+                    onAnnounceEnd = { if (isAnnouncing) collapse() },
+                    onDismiss = ::dismiss
+                )
+            }
+        }
+        runCatching { windowManager.addView(newView, params) }
+            .onSuccess {
+                view = newView
+                owner = newOwner
+            }
+            .onFailure {
+                newOwner.destroy()
+                Log.e(TAG, "Could not add the capsule: ${it.javaClass.simpleName}")
+            }
+    }
+
+    fun hide() {
+        view?.let { runCatching { windowManager.removeView(it) } }
+        owner?.destroy()
+        view = null
+        owner = null
+        onExpanded(false)
+    }
+
+    /** @return false when there is nothing to open, so the caller can use the tap for something else. */
+    fun expand(): Boolean {
+        val front = slots().firstOrNull()
+        if (view == null || front == null || front.kind == CapsulePolicy.Kind.WEATHER) return false
+        isAnnouncing = false
+        isExpanded = true
+        return true
+    }
+
+    /** @return true when [x], in pixels, is on the bubble: what it shows goes to the front. */
+    fun tapBubble(x: Float): Boolean {
+        val slots = slots()
+        val bubble = CapsulePolicy.bubble(slots) ?: return false
+        val metrics = context.resources.displayMetrics
+        val isWide = CapsuleIslands.state.value.islands.firstOrNull { it.id == slots.first().id }?.isWide == true
+        val right = metrics.widthPixels * (1 + style.restWidth(isWide)) / 2 + style.offsetX * metrics.density
+        if (x < right) return false
+        choose(bubble)
+        return true
+    }
+
+    /** [delete] also removes the notification behind an island. Music and weather only give way to the next one. */
+    fun dismissFront(delete: Boolean) {
+        val front = slots().firstOrNull() ?: return
+        if (front.kind == CapsulePolicy.Kind.ISLAND) dismiss(front.id, delete) else switch()
+    }
+
+    fun switch() {
+        val order = order(nowPlaying.current.value, CapsuleIslands.state.value.islands, WeatherSource.latest.value != null)
+        CapsulePolicy.next(order, slots().firstOrNull())?.let(::choose)
+    }
+
+    /** Opens the app behind what is shown. */
+    fun openSource() {
+        val front = slots().firstOrNull() ?: return
+        when (front.kind) {
+            CapsulePolicy.Kind.WEATHER -> Unit
+            CapsulePolicy.Kind.MUSIC -> send(context, nowPlaying.current.value?.controller?.sessionActivity)
+            CapsulePolicy.Kind.ISLAND -> CapsuleIslands.state.value.islands.firstOrNull { it.id == front.id }
+                ?.let { island -> openIsland(context, island) { dismiss(island.id, delete = false) } }
+        }
+    }
+
+    private fun choose(slot: CapsulePolicy.Slot) {
+        chosenAt = SystemClock.elapsedRealtime()
+        chosen = slot
+    }
+
+    private fun dismiss(id: Int, delete: Boolean) {
+        NotificationReaderService.instance?.dismissIsland(delete, id) ?: CapsuleIslands.drop(id)
+    }
+
+    private fun collapse() {
+        isAnnouncing = false
+        isExpanded = false
+    }
+
+    /** @return false when the user already has a card open, which stays as it is. */
+    private fun announce(): Boolean {
+        if (isExpanded && !isAnnouncing) return false
+        isAnnouncing = true
+        isExpanded = true
+        return true
+    }
+
+    private fun resize(height: Int, touchable: Boolean) {
+        val current = view ?: return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        onExpanded(touchable)
+        params.height = height
+        params.flags = if (touchable) params.flags and flag.inv() else params.flags or flag
+        runCatching { windowManager.updateViewLayout(current, params) }
+    }
+
+    /** Compose needs an owner, and a window outside an activity has none. */
+    private class Owner : SavedStateRegistryOwner {
+        private val registry = LifecycleRegistry(this)
+        private val controller = SavedStateRegistryController.create(this)
+        override val lifecycle: Lifecycle get() = registry
+        override val savedStateRegistry get() = controller.savedStateRegistry
+
+        init {
+            controller.performRestore(null)
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        fun destroy() {
+            registry.currentState = Lifecycle.State.DESTROYED
+        }
+    }
+
+    private companion object {
+        const val TAG = "IslandCapsule"
+    }
+}

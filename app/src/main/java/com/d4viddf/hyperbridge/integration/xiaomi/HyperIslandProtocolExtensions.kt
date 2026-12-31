@@ -32,7 +32,9 @@ data class SameWidthDigitOptions(
 data class HyperIslandProtocolOptions(
     val islandProperty: Int,
     val timerSystemCurrentMillis: Long? = null,
-    val sameWidthDigitInfo: SameWidthDigitOptions? = null
+    val sameWidthDigitInfo: SameWidthDigitOptions? = null,
+    /** Within the same [islandProperty], HyperOS draws the lowest number big, and the newest among equals. The toolkit sends 2. */
+    val islandPriority: Int? = null
 ) {
     init {
         require(islandProperty >= 0)
@@ -55,6 +57,7 @@ internal fun patchHyperIslandJson(json: String, options: HyperIslandProtocolOpti
     val paramV2 = checkNotNull(root.getAsJsonObject("param_v2")) { "Missing param_v2" }
     val island = checkNotNull(paramV2.getAsJsonObject("param_island")) { "Missing param_island" }
     island.addProperty("islandProperty", options.islandProperty)
+    options.islandPriority?.let { island.addProperty("islandPriority", it) }
 
     val timer = island.getAsJsonObject("bigIslandArea")
         ?.getAsJsonObject("sameWidthDigitInfo")
@@ -91,6 +94,7 @@ internal fun patchHyperIslandCustomJson(json: String, options: HyperIslandProtoc
     val root = JsonParser.parseString(json).asJsonObject
     val island = checkNotNull(root.getAsJsonObject("param_island")) { "Missing param_island" }
     island.addProperty("islandProperty", options.islandProperty)
+    options.islandPriority?.let { island.addProperty("islandPriority", it) }
 
     val timer = island.getAsJsonObject("bigIslandArea")
         ?.getAsJsonObject("sameWidthDigitInfo")

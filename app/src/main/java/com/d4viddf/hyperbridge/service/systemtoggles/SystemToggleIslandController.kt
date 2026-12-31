@@ -277,7 +277,7 @@ class SystemToggleIslandController(
     }
 
     private fun cancelIsland() {
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
         setReportedActive(false)
     }
 

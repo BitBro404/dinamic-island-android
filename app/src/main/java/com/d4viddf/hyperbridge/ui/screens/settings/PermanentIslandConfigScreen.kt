@@ -1,5 +1,7 @@
 package com.d4viddf.hyperbridge.ui.screens.settings
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -156,8 +158,9 @@ fun PermanentIslandConfigContent(
         Column(
             modifier = Modifier
                 .padding(padding)
-                .padding(16.dp)
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
         ) {
             PermanentIslandPreview(islandWidthValue = if (isDragging) sliderValue.toInt() else islandWidth)
 
@@ -299,6 +302,9 @@ fun PermanentIslandConfigContent(
                     }
                 }
             }
+            Spacer(Modifier.height(24.dp))
+            IslandGesturesCard()
+            CapsuleStyleCard()
             Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.permanent_island_screen_desc),

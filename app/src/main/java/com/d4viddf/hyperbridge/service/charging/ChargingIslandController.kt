@@ -312,7 +312,7 @@ class ChargingIslandController(
         // With the regular island still posted SystemUI keeps it first in line and hides the
         // whole island on the keyguard, so withdraw it until unlock (USER_PRESENT reposts it).
         if (notificationPosted) {
-            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+            ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
             notificationPosted = false
             shownState = null
         }
@@ -366,7 +366,7 @@ class ChargingIslandController(
 
     private fun cancelIsland() {
         if (!reportedActive) return
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
         setReportedActive(false)
     }
 

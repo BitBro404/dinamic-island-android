@@ -12,7 +12,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
@@ -88,7 +87,7 @@ class PrivacyIndicatorIslandController(
                 // withdrawn and posted again with the new value.
                 mutex.withLock {
                     if (shownState == null) return@withLock
-                    NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+                    ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
                     shownState = null
                 }
                 scheduleRefresh()
@@ -100,7 +99,7 @@ class PrivacyIndicatorIslandController(
                 style = newStyle
                 mutex.withLock {
                     if (shownState == null) return@withLock
-                    NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+                    ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
                     shownState = null
                 }
                 scheduleRefresh()
@@ -112,7 +111,7 @@ class PrivacyIndicatorIslandController(
                 showText = newShowText
                 mutex.withLock {
                     if (shownState == null) return@withLock
-                    NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+                    ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
                     shownState = null
                 }
                 scheduleRefresh()
@@ -254,7 +253,7 @@ class PrivacyIndicatorIslandController(
     }
 
     private fun cancelIsland() {
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
         setReportedActive(false)
     }
 

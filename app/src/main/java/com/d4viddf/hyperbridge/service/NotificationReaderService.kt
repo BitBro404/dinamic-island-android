@@ -1,5 +1,9 @@
 package com.d4viddf.hyperbridge.service
 
+import android.os.SystemClock
+import com.d4viddf.hyperbridge.service.gesture.HiddenIsland
+import com.d4viddf.hyperbridge.service.gesture.PlacedIsland
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
@@ -169,6 +173,10 @@ class NotificationReaderService : NotificationListenerService() {
     )
 
     private val recentlyRemovedKeys = ConcurrentHashMap<String, RemovedSource>()
+    /** By source key, until that source goes away. */
+    private val hiddenIslands = ConcurrentHashMap<String, HiddenIsland>()
+    /** Our islands on screen, by notification id. */
+    private val islandOrder = ConcurrentHashMap<Int, PlacedIsland>()
     // Other apps' islands. The permanent island yields to a native island only for a short window
     // after it first appears, not for the notification's whole lifetime (see NativeIslandTracker).
     private val nativeIslands = NativeIslandTracker()
@@ -741,6 +749,14 @@ class NotificationReaderService : NotificationListenerService() {
             val notifKey = it.key
 
             if (isOurApp) {
+                islandOrder.remove(notifId)
+                // Our own cancels already say so, or are only a move to the capsule.
+                if (reason != REASON_APP_CANCEL) CapsuleIslands.drop(notifId)
+            } else {
+                hiddenIslands.remove(notifKey)
+            }
+
+            if (isOurApp) {
                 // The listener-down warning is not an island; dismissing it is not a bridge event.
                 if (BridgeNotificationChannels.isServiceHealth(it.notification.channelId)) return
                 val replacement = internalBridgeReplacements.consume(notifId, System.currentTimeMillis())
@@ -989,6 +1005,48 @@ class NotificationReaderService : NotificationListenerService() {
                 try {
                     ShizukuManager.cancelPlain(this@NotificationReaderService, island.id)
                 } catch (_: Exception) {}
+                cleanupCache(logicalKey)
+            }
+        }
+    }
+
+    fun hasOwnIsland(): Boolean = islandOrder.isNotEmpty()
+
+    /**
+     * A swipe with no island of ours: swaps the pill and an island that HyperOS draws, such as the
+     * music player. HyperOS must not get the swipe itself: it hides that island for good.
+     */
+    fun swapWithNativeIsland() {
+        if (nativeIslands.setAside(nativeIslands.hasFresh())) updatePermanentIsland()
+    }
+
+    /**
+     * A swipe on the island [shownId], or on the one HyperOS has in front. [deleteSource] also removes
+     * the notification behind it; ongoing ones (music, calls, timers) cannot be removed, so their
+     * island is only hidden.
+     */
+    fun dismissIsland(deleteSource: Boolean, shownId: Int? = null) {
+        serviceScope.launch {
+            notificationLifecycleMutex.withLock {
+                val id = shownId ?: PlacedIsland.front(islandOrder) ?: return@withLock
+                islandOrder.remove(id)
+                ShizukuManager.cancelPlain(this@NotificationReaderService, id)
+                if (isWidgetNotificationId(id)) {
+                    dismissedWidgetIds.add(id - WIDGET_ID_BASE)
+                    activeWidgets.remove(id - WIDGET_ID_BASE)
+                    updatePermanentIsland()
+                    return@withLock
+                }
+                val logicalKey = reverseTranslations[id] ?: return@withLock
+                val island = activeIslands[logicalKey] ?: return@withLock
+                val sources = sourceToLogicalKeys.filterValues { it == logicalKey }.keys + island.sourceKey
+                activeNotificationsOrNull().orEmpty().filter { it.key in sources }.forEach { source ->
+                    if (deleteSource && source.isClearable) {
+                        removeOriginalSource(source.key)
+                    } else {
+                        hiddenIslands[source.key] = HiddenIsland(island.type, island.title, island.text)
+                    }
+                }
                 cleanupCache(logicalKey)
             }
         }
@@ -1388,7 +1446,7 @@ class NotificationReaderService : NotificationListenerService() {
     }
 
     private fun updatePermanentIsland() {
-        permanentIslandManager.onActiveNotificationsChanged(activeIslandCount(), nativeIslands.hasFresh())
+        permanentIslandManager.onActiveNotificationsChanged(activeIslandCount(), nativeIslands.hasFresh(), nativeIslands.hasSetAside())
         DiagnosticsStore.setActiveIslands(activeIslands.size + controllerIslandCount())
         val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         logStateChange(isLandscape)
@@ -1432,6 +1490,14 @@ class NotificationReaderService : NotificationListenerService() {
             if (::paymentIslandController.isInitialized && paymentIslandController.onSourceNotificationPosted(it)) return
             if (it.packageName != packageName) {
                 if (trackNativeIsland(it)) updatePermanentIsland()
+            } else if (it.id != PermanentIslandManager.PERMANENT_BRIDGE_ID && it.notification.extras.containsKey("miui.focus.param")) {
+                val placed = PlacedIsland.of(it.notification.extras.getString("miui.focus.param"), SystemClock.elapsedRealtime())
+                // Updating a running task in place does not bring it to the front; a message does.
+                if (reverseTranslations[it.id]?.let { key -> activeIslands[key]?.type } == NotificationType.MESSAGE) {
+                    islandOrder[it.id] = placed
+                } else {
+                    islandOrder.putIfAbsent(it.id, placed)
+                }
             }
 
             enqueueSourceNotification(it)
@@ -2010,6 +2076,16 @@ class NotificationReaderService : NotificationListenerService() {
                 return
             }
 
+            hiddenIslands[sbn.key]?.let { hidden ->
+                if (hidden.staysHidden(type, effectiveTitle, effectiveText)) {
+                    messageFamilyTracker.removeSource(sbn.key)
+                    if (type == NotificationType.CALL) callSessionTracker.end(effectiveKey)
+                    if (type == NotificationType.SCREEN_RECORDING) screenRecordingSessionTracker.end(effectiveKey)
+                    return
+                }
+                hiddenIslands.remove(sbn.key)
+            }
+
             sourceToLogicalKeys[sbn.key] = effectiveKey
             removalJobs[effectiveKey]?.cancel()
             removalJobs.remove(effectiveKey)
@@ -2115,6 +2191,7 @@ class NotificationReaderService : NotificationListenerService() {
                 )
 
                 builder.extras.putString(EXTRA_ORIGINAL_KEY, sbn.key)
+                builder.extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
                 bridgeVisibility?.let { builder.setVisibility(it) }
 
                 val actualProgress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
@@ -2399,6 +2476,7 @@ class NotificationReaderService : NotificationListenerService() {
             postStandardNotification(
                 sbn = sbn,
                 bridgeId = bridgeIdToUse,
+                type = type,
                 data = data,
                 shouldAlertOnce = decision.onlyAlertOnce && !lockscreenStateChanged && !isMediaSeek,
                 suppressContentIntent = isSavedScreenRecording,
@@ -2750,6 +2828,7 @@ class NotificationReaderService : NotificationListenerService() {
     private fun postStandardNotification(
         sbn: StatusBarNotification,
         bridgeId: Int,
+        type: NotificationType,
         data: HyperIslandData,
         shouldAlertOnce: Boolean,
         suppressContentIntent: Boolean = false,
@@ -2785,6 +2864,7 @@ class NotificationReaderService : NotificationListenerService() {
 
         val extras = Bundle()
         extras.putString(EXTRA_ORIGINAL_KEY, sbn.key)
+        extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
         builder.addExtras(extras)
         builder.addExtras(data.resources)
         lockscreenVisibility?.let { builder.setVisibility(it) }
@@ -3206,6 +3286,7 @@ class NotificationReaderService : NotificationListenerService() {
                 permanentIslandManager.reconcile(
                     activeIslandCount(),
                     nativeIslands.hasFresh(),
+                    nativeIslands.hasSetAside(),
                     islandPresent,
                     refresh
                 )

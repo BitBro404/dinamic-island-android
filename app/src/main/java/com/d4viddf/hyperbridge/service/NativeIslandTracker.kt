@@ -27,9 +27,15 @@ class NativeIslandTracker(
     // window (timezone change, manual edit, NTP) would stretch or cut it short.
     private val clock: () -> Long = SystemClock::elapsedRealtime
 ) {
-    private class Sighting(val firstSeen: Long, yieldMs: Long, val live: Boolean = false) {
-        val until: Long =
+    private class Sighting(
+        val firstSeen: Long,
+        val yieldMs: Long,
+        val live: Boolean = false,
+        val setAside: Boolean = false
+    ) {
+        val shownUntil: Long =
             if (live || yieldMs >= Long.MAX_VALUE - firstSeen) Long.MAX_VALUE else firstSeen + yieldMs
+        val until: Long = if (setAside) firstSeen else shownUntil
     }
 
     private val sightings = ConcurrentHashMap<String, Sighting>()
@@ -52,6 +58,21 @@ class NativeIslandTracker(
         return changed
     }
 
+    /**
+     * The user swiped the pill in front of these islands, or back behind them. An island set aside
+     * also counts again by itself once it stops or starts being live.
+     * @return true when that changes whether the pill yields.
+     */
+    fun setAside(aside: Boolean): Boolean {
+        val before = hasFresh()
+        sightings.keys.forEach { key ->
+            sightings.computeIfPresent(key) { _, current ->
+                Sighting(current.firstSeen, current.yieldMs, current.live, setAside = aside)
+            }
+        }
+        return before != hasFresh()
+    }
+
     /** @return true when [key] was tracked. */
     fun remove(key: String): Boolean = sightings.remove(key) != null
 
@@ -63,6 +84,12 @@ class NativeIslandTracker(
     fun hasFresh(): Boolean {
         val now = clock()
         return sightings.values.any { now < it.until }
+    }
+
+    /** True while an island is on screen behind the pill because the user put it there. */
+    fun hasSetAside(): Boolean {
+        val now = clock()
+        return sightings.values.any { it.setAside && now < it.shownUntil }
     }
 
     /** Milliseconds until the last open yield window closes, or 0 when none is open. */

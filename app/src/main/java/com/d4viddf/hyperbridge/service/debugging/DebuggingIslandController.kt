@@ -13,7 +13,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
@@ -212,7 +211,7 @@ class DebuggingIslandController(
     }
 
     private fun cancelIsland() {
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
         setReportedActive(false)
     }
 

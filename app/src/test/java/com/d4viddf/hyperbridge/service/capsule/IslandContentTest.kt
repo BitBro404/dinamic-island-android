@@ -1,0 +1,58 @@
+package com.d4viddf.hyperbridge.service.capsule
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class IslandContentTest {
+    @Test
+    fun readsAMessage() {
+        val content = IslandContent.parse(
+            """{"param_v2":{"enableFloat":true,"islandFirstFloat":true,
+            "chatInfo":{"title":"Ana","content":"hola","picProfile":"miui.focus.pic_a",
+              "actions":[{"action":"miui.focus.action_reply","actionTitle":"Responder"}]},
+            "textButton":[{"action":"miui.focus.action_reply"},{"action":"miui.focus.action_read","actionTitle":"Leído"}],
+            "param_island":{"expandedTime":4,"highlightColor":"#34C759",
+              "bigIslandArea":{"imageTextInfoLeft":{"type":1,"picInfo":{"type":1,"pic":"miui.focus.pic_a"},"textInfo":{"title":" "}},
+                "imageTextInfoRight":{"type":2,"textInfo":{"title":"Ana"}}},
+              "smallIslandArea":{"picInfo":{"type":1,"pic":"miui.focus.pic_s"}}}}}"""
+        )!!
+        assertEquals("Ana", content.title)
+        assertEquals("hola", content.detail)
+        assertEquals("Ana", content.rightText)
+        assertNull(content.leftText)
+        assertEquals(listOf("miui.focus.pic_a", "miui.focus.pic_s", "miui.focus.pic_a"), listOf(content.leftPic, content.smallPic, content.cardPic))
+        assertEquals(listOf("miui.focus.action_reply" to "Responder", "miui.focus.action_read" to "Leído"), content.actions)
+        assertEquals(4, content.opensFor)
+    }
+
+    @Test
+    fun readsATimerAndADownload() {
+        val timer = IslandContent.parse(
+            """{"param_v2":{"param_island":{"bigIslandArea":{"sameWidthDigitInfo":{"timerInfo":{"timerType":-1,"timerWhen":90000}}}}}}"""
+        )!!
+        assertEquals(IslandClock(90_000, isCountdown = true), timer.clock)
+        assertEquals(0, timer.opensFor)
+        val download = IslandContent.parse(
+            """{"param_v2":{"param_island":{"bigIslandArea":{"progressTextInfo":{
+            "progressInfo":{"progress":140,"colorReach":"#0A84FF"},"textInfo":{"title":"40%"}}}}}}"""
+        )!!
+        assertEquals(listOf(100, "40%", "#0A84FF"), listOf(download.progress, download.rightText, download.color))
+    }
+
+    @Test
+    fun leavesOutWhatIsNotAnIsland() {
+        assertNull(IslandContent.parse(null))
+        assertNull(IslandContent.parse("{"))
+        assertNull(IslandContent.parse("""{"param_v2":{"chatInfo":{"title":"x"}}}"""))
+        assertNull(IslandContent.parse("""{"param_island":{}}"""))
+    }
+
+    @Test
+    fun clocksCountBothWays() {
+        assertEquals("1:05", IslandClock(0, isCountdown = false).text(65_900))
+        assertEquals("1:00:01", IslandClock(0, isCountdown = false).text(3_601_000))
+        assertEquals("0:10", IslandClock(10_000, isCountdown = true).text(1))
+        assertEquals("0:00", IslandClock(10_000, isCountdown = true).text(12_000))
+    }
+}

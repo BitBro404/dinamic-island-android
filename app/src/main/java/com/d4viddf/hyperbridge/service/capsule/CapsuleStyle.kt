@@ -1,0 +1,106 @@
+package com.d4viddf.hyperbridge.service.capsule
+
+import com.d4viddf.hyperbridge.R
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** How the capsule of the app looks. Saved as one setting, so a value this version does not know is ignored. */
+@Serializable
+data class CapsuleStyle(
+    /** Percent of the screen width at rest. */
+    val width: Int = 36,
+    /** Percent of the height that just covers the empty island of HyperOS. */
+    val height: Int = 100,
+    val offsetX: Int = 0,
+    val offsetY: Int = 0,
+    /** Percent of a fully round end. */
+    val corners: Int = 100,
+    val border: Int = 0,
+    val borderColor: String = "#FFFFFFFF",
+    val opacity: Int = 100,
+    val background: Background = Background.BLACK,
+    val customColor: String = "#FF1C1C1E",
+    /** By the name of the [Tint]. The ones left out use the [background]. */
+    val tints: Map<String, String> = emptyMap(),
+    val cover: CoverShape = CoverShape.ROUNDED,
+    val spins: Boolean = false,
+    /** Percent of the normal speed of the animations. */
+    val speed: Int = 100
+) {
+    enum class Background(val labelRes: Int) {
+        BLACK(R.string.capsule_color_black),
+        DYNAMIC(R.string.capsule_color_dynamic),
+        COVER(R.string.capsule_color_cover),
+        CUSTOM(R.string.capsule_color_custom)
+    }
+
+    enum class CoverShape(val labelRes: Int) {
+        ROUNDED(R.string.capsule_cover_rounded),
+        SQUARE(R.string.capsule_cover_square),
+        CIRCLE(R.string.capsule_cover_circle)
+    }
+
+    /** Part of the screen width. An island with a text next to the camera needs more. */
+    fun restWidth(isWide: Boolean): Float = (if (isWide) minOf(width + 14, 52) else width) / 100f
+
+    /** In the unit of [barHeight]. */
+    fun restHeight(barHeight: Float): Float = barHeight * COVERING_HEIGHT * height / 100
+
+    /** Distance from the top edge without [offsetY]: a lower or taller capsule keeps the camera in its middle. */
+    fun restTop(barHeight: Float): Float = ((barHeight - restHeight(barHeight)) / 2 - barHeight * CAMERA_RISE).coerceAtLeast(0f)
+
+    fun encode(): String = json.encodeToString(this)
+
+    private fun inRange() = copy(
+        width = width.coerceIn(WIDTH), height = height.coerceIn(HEIGHT), offsetX = offsetX.coerceIn(OFFSET_X),
+        offsetY = offsetY.coerceIn(OFFSET_Y), corners = corners.coerceIn(CORNERS), border = border.coerceIn(BORDER),
+        opacity = opacity.coerceIn(OPACITY), speed = speed.coerceIn(SPEED)
+    )
+
+    companion object {
+        val WIDTH = 30..46
+        val HEIGHT = 80..130
+        val OFFSET_X = -40..40
+        val OFFSET_Y = 0..12
+        val CORNERS = 0..100
+        val BORDER = 0..4
+        /** Lower than this, the text cannot be read over the status bar. */
+        val OPACITY = 40..100
+        val SPEED = 50..200
+
+        /** One pixel more than the empty island of HyperOS at each side, or its outline shows. */
+        private const val COVERING_HEIGHT = 0.892f
+        private const val CAMERA_RISE = 0.023f
+        private val json = Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+        }
+
+        fun decode(saved: String?): CapsuleStyle =
+            saved?.let { runCatching { json.decodeFromString<CapsuleStyle>(it).inRange() }.getOrNull() } ?: CapsuleStyle()
+    }
+}
+
+/** What can have its own color. */
+enum class CapsuleTint(val labelRes: Int) {
+    WEATHER(R.string.island_action_weather),
+    MUSIC(R.string.capsule_tint_music),
+    MESSAGE(R.string.capsule_tint_message),
+    CALL(R.string.capsule_tint_call),
+    TIMER(R.string.capsule_tint_timer),
+    CHARGING(R.string.capsule_tint_charging),
+    PROGRESS(R.string.capsule_tint_progress);
+
+    companion object {
+        /** [type] is the kind of notification the app saw. What it does not say is read from the [content]. */
+        fun of(type: String?, isCharging: Boolean, content: IslandContent): CapsuleTint? = when {
+            isCharging -> CHARGING
+            type == "MESSAGE" -> MESSAGE
+            type == "CALL" -> CALL
+            type == "TIMER" -> TIMER
+            type == "DOWNLOAD" || type == "PROGRESS" || content.progress != null -> PROGRESS
+            else -> null
+        }
+    }
+}

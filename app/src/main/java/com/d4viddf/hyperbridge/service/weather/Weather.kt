@@ -1,5 +1,7 @@
 package com.d4viddf.hyperbridge.service.weather
 
+import java.time.LocalTime
+import java.time.LocalDate
 import com.d4viddf.hyperbridge.R
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -40,6 +42,8 @@ enum class WeatherKind(val emoji: String, val labelRes: Int) {
 /** [time] is the local time at the forecast's location. */
 data class HourForecast(val time: LocalDateTime, val temperature: Int, val emoji: String, val rainPercent: Int? = null)
 
+data class DayForecast(val date: LocalDate, val emoji: String, val max: Int, val min: Int, val rainPercent: Int? = null)
+
 data class Weather(
     val temperature: Int,
     val kind: WeatherKind,
@@ -48,7 +52,14 @@ data class Weather(
     val min: Int,
     val rainPercent: Int?,
     val city: String?,
-    val hours: List<HourForecast> = emptyList()
+    val hours: List<HourForecast> = emptyList(),
+    val days: List<DayForecast> = emptyList(),
+    val feelsLike: Int? = null,
+    val humidity: Int? = null,
+    val windKmh: Int? = null,
+    val uvMax: Int? = null,
+    val sunrise: LocalTime? = null,
+    val sunset: LocalTime? = null
 ) {
     val emoji: String get() = kind.emojiAt(isDay)
 
@@ -56,15 +67,18 @@ data class Weather(
     fun nextHours(now: LocalDateTime, count: Int): List<HourForecast> =
         hours.filter { it.time > now }.take(count)
 
+    /** After midnight the data still starts yesterday until the next refresh. */
+    fun daysFrom(today: LocalDate): List<DayForecast> = days.filter { it.date >= today }
+
     companion object {
         /** Two decimals is about 1 km: enough for weather, and all that ever leaves the phone. */
         fun url(latitude: Double, longitude: Double): String = String.format(
             Locale.US,
             "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" +
-                "&current=temperature_2m,weather_code,is_day" +
-                "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-                "&hourly=temperature_2m,weather_code,is_day,precipitation_probability&forecast_hours=12" +
-                "&forecast_days=1&timezone=auto",
+                "&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m" +
+                "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,uv_index_max,sunrise,sunset" +
+                "&hourly=temperature_2m,weather_code,is_day,precipitation_probability&forecast_hours=24" +
+                "&forecast_days=7&timezone=auto",
             latitude, longitude
         )
 
@@ -81,7 +95,14 @@ data class Weather(
                 min = today("temperature_2m_min")!!,
                 rainPercent = today("precipitation_probability_max"),
                 city = city,
-                hours = runCatching { parseHours(root.getValue("hourly").jsonObject) }.getOrDefault(emptyList())
+                hours = runCatching { parseHours(root.getValue("hourly").jsonObject) }.getOrDefault(emptyList()),
+                days = runCatching { parseDays(daily) }.getOrDefault(emptyList()),
+                feelsLike = current["apparent_temperature"]?.rounded(),
+                humidity = current["relative_humidity_2m"]?.rounded(),
+                windKmh = current["wind_speed_10m"]?.rounded(),
+                uvMax = today("uv_index_max"),
+                sunrise = daily.firstTime("sunrise"),
+                sunset = daily.firstTime("sunset")
             )
         }.getOrNull()
 
@@ -97,6 +118,23 @@ data class Weather(
                 )
             }
         }
+
+        private fun parseDays(daily: JsonObject): List<DayForecast> {
+            fun column(key: String) = daily.getValue(key).jsonArray
+            return column("time").mapIndexedNotNull { i, date ->
+                DayForecast(
+                    date = LocalDate.parse(date.jsonPrimitive.content),
+                    emoji = WeatherKind.fromCode(column("weather_code")[i].rounded() ?: return@mapIndexedNotNull null).emoji,
+                    max = column("temperature_2m_max")[i].rounded() ?: return@mapIndexedNotNull null,
+                    min = column("temperature_2m_min")[i].rounded() ?: return@mapIndexedNotNull null,
+                    rainPercent = daily["precipitation_probability_max"]?.jsonArray?.getOrNull(i)?.rounded()
+                )
+            }
+        }
+
+        private fun JsonObject.firstTime(key: String): LocalTime? = runCatching {
+            LocalDateTime.parse(getValue(key).jsonArray.first().jsonPrimitive.content).toLocalTime()
+        }.getOrNull()
 
         private fun JsonElement.rounded(): Int? = jsonPrimitive.doubleOrNull?.roundToInt()
     }

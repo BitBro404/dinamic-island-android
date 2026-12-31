@@ -6,6 +6,7 @@ import android.app.Notification
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationManagerCompat
 import com.d4viddf.hyperbridge.data.AppPreferences
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import com.d4viddf.hyperbridge.integration.shizuku.XmsfNetworkHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,15 +107,21 @@ object ShizukuManager {
 
     /** Ordered, same-ID dispatch used by the stateful island update pipeline. */
     @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-    suspend fun notifyInPlace(context: Context, id: Int, notification: Notification) =
-        withWorkaround(context) { NotificationManagerCompat.from(context).notify(id, notification) }
+    suspend fun notifyInPlace(context: Context, id: Int, notification: Notification) {
+        if (!CapsuleIslands.take(context, id, notification)) {
+            withWorkaround(context) { NotificationManagerCompat.from(context).notify(id, notification) }
+        }
+    }
 
     fun cancel(context: Context, id: Int) =
-        queue.add { withWorkaround(context) { NotificationManagerCompat.from(context).cancel(id) } }
+        queue.add {
+            CapsuleIslands.drop(id)
+            withWorkaround(context) { NotificationManagerCompat.from(context).cancel(id) }
+        }
 
     @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
     fun notifyWithCancel(context: Context, id: Int, notification: Notification) = queue.add {
-        withWorkaround(context) {
+        if (!CapsuleIslands.take(context, id, notification)) withWorkaround(context) {
             NotificationManagerCompat.from(context).cancel(id)
             delay(20) // Give it a moment to clear
             NotificationManagerCompat.from(context).notify(id, notification)
@@ -124,11 +131,34 @@ object ShizukuManager {
     /** Queued like the rest, without the network workaround. */
     @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
     fun notifyPlain(context: Context, id: Int, notification: Notification) =
-        queue.add { NotificationManagerCompat.from(context).notify(id, notification) }
+        queue.add {
+            if (!CapsuleIslands.take(context, id, notification)) NotificationManagerCompat.from(context).notify(id, notification)
+        }
 
     /** Queued like the rest, without the network workaround. */
     fun cancelPlain(context: Context, id: Int) =
-        queue.add { NotificationManagerCompat.from(context).cancel(id) }
+        queue.add { cancelInPlace(context, id) }
+
+    fun cancelInPlace(context: Context, id: Int) {
+        CapsuleIslands.drop(id)
+        NotificationManagerCompat.from(context).cancel(id)
+    }
+
+    /** Moves the islands between HyperOS and the capsule of the app. */
+    @androidx.annotation.RequiresPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+    fun setCapsule(context: Context, active: Boolean) = queue.add {
+        val manager = NotificationManagerCompat.from(context)
+        CapsuleIslands.setActive(context, active).forEach { (id, notification) ->
+            if (active) manager.cancel(id) else manager.notify(id, notification.withoutFloat())
+        }
+    }
+
+    /** An island that only changes place has nothing new to say, so its card stays closed. */
+    private fun Notification.withoutFloat(): Notification = clone().apply {
+        extras.getString("miui.focus.param")?.let {
+            extras.putString("miui.focus.param", it.replace("\"islandFirstFloat\":true", "\"islandFirstFloat\":false"))
+        }
+    }
 
     private suspend fun withWorkaround(context: Context, action: suspend () -> Unit) {
         val enabled = _isPermissionGranted.value && AppPreferences(context).isShizukuWorkaroundEnabled.first()

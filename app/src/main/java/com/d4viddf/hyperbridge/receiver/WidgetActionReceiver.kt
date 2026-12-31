@@ -3,7 +3,6 @@ package com.d4viddf.hyperbridge.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationManagerCompat
 
 /** Handles a [com.d4viddf.hyperbridge.models.widget.ButtonAction.Dismiss] button inside a custom micro-widget. */
 class WidgetActionReceiver : BroadcastReceiver() {
@@ -12,7 +11,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
         if (intent.action == ACTION_DISMISS) {
             val bridgeId = intent.getIntExtra(EXTRA_BRIDGE_ID, -1)
             if (bridgeId != -1) {
-                NotificationManagerCompat.from(context).cancel(bridgeId)
+                com.d4viddf.hyperbridge.util.ShizukuManager.cancelInPlace(context, bridgeId)
             }
             return
         }

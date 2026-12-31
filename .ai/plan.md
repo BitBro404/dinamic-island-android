@@ -222,3 +222,162 @@ Sin probar en el teléfono: 24 (fallo forzado), 26 (carrera de la sincronizació
 - [~] 30. La píldora deja de retirarse cuando sale otra isla: HyperOS la reduce a burbuja con el icono del clima. Solo se refresca cuando está sola, para no quitarle el sitio a la otra, y se reafirma al terminar la última. Se sigue ocultando en horizontal si ese ajuste está activo (`PermanentIslandVisibilityPolicy`, `PermanentIslandManager`).
 
 Comprobado en el teléfono con avisos simulados: la píldora sigue publicada, el clima sale como burbuja junto a otra isla y vuelve a su tamaño al terminar. Con dos islas más, HyperOS la tapa (solo dibuja dos). Hasta que carga el clima tras un reinicio, la burbuja es el logo de la app. Falta la confirmación del usuario.
+
+## Sexta versión: gestos en la isla y tarjeta del clima (aprobada por el usuario)
+
+### Pedido
+1. Deslizar un aviso a izquierda o derecha en la isla lo borra.
+2. Deslizar hacia arriba oculta esa isla y da paso a la siguiente.
+3. El detalle del clima sale del panel rápido y tiene su propia tarjeta, inspirada en `dinamic-island` (Linux).
+4. Toque corto: izquierda abre notificaciones, derecha abre los ajustes rápidos del sistema. Toque largo a cada lado: configurable.
+
+Decidido por el usuario: la píldora conserva icono y temperatura y la burbuja sigue al lado; si hay otra isla, el toque llega a ella como hoy.
+
+### Hechos comprobados
+- HyperOS dibuja la isla en `DynamicIslandWindow` (`KEYGUARD_DIALOG`, uid del sistema) y no informa a la app de los deslizamientos.
+- Una ventana `TYPE_APPLICATION_OVERLAY` queda debajo de ella. Una `TYPE_ACCESSIBILITY_OVERLAY`, según el orden de capas de Android, queda encima. Falta verlo en el teléfono.
+- El recorte de la cámara ocupa x 577-643 e y 0-130 (pantalla de 1220 px).
+- Un servicio de accesibilidad puede abrir notificaciones y ajustes rápidos (`performGlobalAction`) y repetir un toque (`dispatchGesture`).
+- La app ya puede borrar el aviso original (`cancelSourceNotification`). No puede borrar los avisos fijos (música, llamadas, temporizadores).
+
+### Diseño
+- Servicio de accesibilidad mínimo: sin leer el contenido de la pantalla ni recibir eventos. Solo una franja transparente sobre la isla, gestos y acciones globales.
+- En reposo: toque corto y largo por mitades. Con otra isla: el toque se deja pasar, retirando la franja un instante y repitiéndolo.
+- Sin franja con el teléfono bloqueado, en horizontal o con la píldora apagada.
+- Deslizar a un lado: borra el aviso si se puede; si es fijo, solo oculta su isla.
+- Deslizar arriba: oculta la isla y conserva el aviso en el panel de notificaciones. Vuelve solo si llega contenido nuevo.
+- El gesto se aplica a la isla que está delante, que se deduce como la más reciente de las nuestras.
+- Toque largo, opciones: panel rápido, tarjeta del clima, linterna, una app a elegir, notificaciones, ajustes rápidos o nada. De fábrica: izquierda clima, derecha panel rápido.
+
+### Tareas
+- [~] 31. Prueba previa en el teléfono: la franja recibe toques sobre la isla y el toque repetido llega a HyperOS. **Si falla, parar y consultar.**
+- [~] 32. Reconocer gestos y elegir la acción, como lógica pura con pruebas unitarias (depende de 31)
+- [~] 33. Servicio, franja y acciones de toque corto y largo (32)
+- [~] 34. Deslizar a los lados y hacia arriba, con cola de islas ocultas y pruebas (32)
+- [~] 35. Pantalla de ajustes de gestos, con aviso claro del permiso y textos en inglés y español (33)
+- [~] 36. Tarjeta propia del clima: ahora, sensación, humedad, viento, lluvia, UV, amanecer y atardecer, próximas horas y 7 días. Quitar el clima del panel rápido. Misma conexión a Open-Meteo, con más campos
+- [~] 37. Suite completa, prueba en el teléfono con avisos simulados y versión normal instalada (33-36)
+
+### Aceptación
+- Deslizar a un lado quita la isla y el aviso; hacia arriba quita la isla y el aviso sigue en el panel. En ambos casos aparece la siguiente isla o el clima.
+- En reposo, cada toque abre lo suyo. Con un temporizador o un mensaje, el toque hace lo mismo que hoy.
+- Con el permiso apagado, la app funciona como ahora.
+
+### Riesgos
+- El permiso de accesibilidad es amplio y lo activa el usuario. Algunas apps de banco avisan o se bloquean si hay un servicio de accesibilidad activo; se puede apagar en cualquier momento.
+- El adb no puede simular toques en este teléfono: los gestos los prueba el usuario.
+- Si la isla de otra app o del sistema está delante, la app no la conoce y el gesto podría aplicarse a la nuestra.
+- Tocar la franja central de la barra de estado ya no la baja con un deslizamiento hacia abajo, salvo que el toque repetido funcione; se comprueba en la 31.
+
+Sin dependencias nuevas ni cambios de esquema de datos: los ajustes usan la tabla actual.
+
+Estado: escrito e instalado, sin commit. En el teléfono: la franja queda por encima de la isla y detecta toques, toques largos y deslizamientos (hechos por el usuario). Borrar, ocultar y volver con contenido nuevo, comprobado con avisos simulados y un disparador de prueba, no con el dedo. Toque con otra isla (repetido), acciones de toque largo y tarjeta del clima: falta que los pruebe el usuario.
+Las islas de carga, audífonos y similares se quitan al deslizar, pero pueden volver con su siguiente actualización.
+
+Añadido por el usuario:
+- [~] 38. Lo que está en curso (música, llamada, temporizador, navegación, descarga) manda: el clima se retira y vuelve al terminar. Junto a un aviso pasajero sigue como burbuja.
+- [~] 39. Interruptor para los toques cortos y largos. Apagado, los toques pasan a HyperOS; los deslizamientos siguen.
+
+38 comprobado con un reproductor y un mensaje simulados; falta música real. 39 falta que lo pruebe el usuario. Un reproductor sin notificación no tiene isla posible, y ahí se queda el clima.
+
+- [~] 40. Fallo del usuario: al deslizar la música salía el clima y no volvía. HyperOS deja la isla en estado oculto (隐藏态) y no la recupera. Ahora el gesto no le llega: deslizar alterna entre la píldora y la isla de HyperOS (`NativeIslandTracker.setAside`).
+
+  Segunda parte: retirar el clima (tarea 38) dejaba la isla vacía si HyperOS tenía oculta la música, cosa que la app no puede saber. Ahora la píldora no se retira: se publica con `islandProperty` 2 e `islandPriority` 3 y pasa a 1 y 2 solo si el usuario desliza la música.
+  Comprobado en el teléfono con reproductor y mensaje simulados. El cambio al deslizar sobre la isla de música de HyperOS falta con música real sonando.
+
+## Séptima versión: cápsula propia al estilo de Material Capsule
+
+Aprobada por el usuario el 2026-12-30.
+
+### Objetivo
+Gestos y personalización visual equivalentes a los de Material Capsule. Se escribe con código propio: no se copia código, iconos ni textos suyos.
+
+### Hechos
+- HyperOS dibuja la isla actual. La app solo le envía contenido, así que tamaño, posición, forma y animaciones quedan fuera de su control.
+- La franja de gestos (`IslandGestureService`, accesibilidad) queda por encima de `DynamicIslandWindow`. Ahí se puede dibujar una cápsula propia.
+- Compose, Material 3, Palette y el control multimedia ya están en el proyecto: sin dependencias nuevas.
+- Fuentes sobre Material Capsule: su ficha de Google Play y una reseña de Xataka Android. La lista exacta de sus opciones no es pública; se iguala lo que describen.
+
+### Supuestos (los resuelve la tarea 41)
+- La cápsula tapa del todo la isla de HyperOS, o esta se puede apagar.
+- La ventana aguanta cambios de tamaño fluidos y un consumo razonable.
+
+### Diseño
+- Interruptor "Cápsula propia" frente a "Isla de HyperOS". Apagado, todo sigue como hoy.
+- Con la cápsula activa, la app deja de publicar sus islas en HyperOS y pasa el mismo contenido a la cápsula. Con el teléfono bloqueado sigue la píldora de HyperOS.
+- Los ajustes usan la tabla actual de preferencias, sin cambio de esquema.
+
+### Tareas
+- [~] 41. Prueba previa: cápsula mínima con clima y música real; medir solapamiento, fluidez y memoria. **Si falla, parar y consultar.**
+  Validada por el usuario: con música real no asoma la isla de HyperOS.
+- [~] 42. Modelo de contenido y prioridad de la cápsula, con pruebas unitarias (41)
+- [~] 43. Cápsula: reposo, burbuja y tarjeta expandida para música, mensajes con respuesta, temporizador, llamada, carga y descargas (42)
+- [~] 44. Gestos asignables: toque, doble toque, toque largo por mitades, y deslizar a izquierda, derecha, arriba y abajo. Acciones: las actuales más pausar o reanudar, canción siguiente y anterior, captura, bloquear pantalla, abrir la app del aviso, borrar, ocultar y cambiar de isla (43)
+- [~] 45. Apariencia: ancho, alto, posición, esquinas, borde, opacidad, color negro, Material You, de la carátula o propio, color por tipo, forma y giro de la carátula, velocidad de animación. Vista previa en los ajustes (43)
+- [ ] 46. Tarjetas: apps y contactos favoritos, brillo, volumen, linterna, velocidad de red, notas y código de barras (43)
+- [ ] 47. Pantalla de ajustes, textos en español e inglés y copia de seguridad de los ajustes nuevos (44-46)
+- [ ] 48. Suite completa, prueba en el teléfono y versión normal (47)
+
+### Aceptación
+- Cada gesto hace la acción elegida; cada ajuste visual se ve al momento.
+- Nunca se ven dos islas a la vez con el teléfono desbloqueado.
+- Al apagar la cápsula vuelve la isla de HyperOS sin reiniciar.
+
+### Exclusiones
+- Widgets de otras apps dentro de la cápsula y desplazar otra app hasta arriba: esto último exige leer el contenido de la pantalla.
+
+### Riesgos
+- Con doble toque asignado, el toque simple espera unos 300 ms.
+- La isla de música de HyperOS puede asomar o parpadear debajo de la cápsula.
+- Más memoria que ahora: hay una ventana dibujada siempre.
+- Si HyperOS detiene el servicio de accesibilidad, la cápsula desaparece hasta que se reactive.
+- Los contactos favoritos piden un permiso nuevo; solo se solicita si el usuario usa esa tarjeta.
+
+Estado de la 41: cápsula mínima instalada (`service/capsule/`), con interruptor en los ajustes de gestos. Comprobado en el teléfono: clima, retirada ante un aviso, vuelta, y encendido y apagado. En reposo: 0 fotogramas y 30 ms de CPU en 20 s; memoria 72 MB frente a 42 MB más 18 MB en swap antes. Falta con música real: solapamiento con el reproductor de HyperOS, fluidez al abrir la tarjeta y consumo de las barras. Mientras dure la prueba, la cápsula se aparta cuando la app publica una isla en HyperOS.
+
+Orden de islas en HyperOS, medido con 14 parejas: primero `islandProperty` 1, luego 2, y 0 al final; después `islandPriority` menor; después la más reciente. Lo usa `PlacedIsland.front` para saber qué aviso se desliza.
+
+Revisión del 2026-12-30: corregidos nueve hallazgos (aviso equivocado al deslizar, interruptor de toques, música sin clima, pantalla completa, zona muerta de la tarjeta, reposición de la píldora, carátulas anchas, "Hoy" tras medianoche, textos repetidos).
+
+Estado de la 42 y la 43: `ShizukuManager` pasa cada isla de la app por `CapsuleIslands.take`. Con la cápsula visible, la isla no llega a HyperOS; al ocultarse la cápsula (bloqueo, pantalla completa, giro o isla con vista propia) vuelve a HyperOS. `IslandContent` lee el `miui.focus.param` que ya generan los traductores, así que no hay código por tipo de aviso. Las apps configuradas con Live Updates de Android no traen ese dato y se leen del aviso estándar. Orden: lo más reciente primero y el clima al final. Segundo elemento: burbuja; al tocarla pasa delante. Deslizar a un lado borra, hacia arriba oculta. Las islas de widgets siguen en HyperOS y la cápsula se aparta.
+
+Consumo con música antes del cambio: 1270 ms de CPU y 170 fotogramas en 15 s. Las barras pasan de 160 a 300 ms por paso. **Pendiente medir de nuevo.**
+
+Limpieza de memoria de Xiaomi al bloquear (`LockScreenClean`): fuerza el cierre de la app y Android le quita el permiso de accesibilidad. La píldora de HyperOS vuelve sola (`IslandGestureService.isRunning`), pero la cápsula no puede reactivarse. El usuario debe excluir la app de esa limpieza.
+
+Estado de la 44: `IslandTrigger` (ocho gestos, cada uno con su ajuste guardado) y acciones nuevas en `IslandAction`. Salvo los toques largos, solo valen con la cápsula propia, porque HyperOS se queda con parte de los toques en su isla. El toque simple solo espera a un segundo toque si el doble toque tiene acción.
+
+Estado de la 45: `CapsuleStyle` guarda toda la apariencia en un solo ajuste (JSON) y limita los valores fuera de rango. `CapsuleColors` elige fondo y color de texto por contraste. `CapsuleStyleCard` tiene los controles y una vista previa hecha con el mismo código de la cápsula. El giro de la carátula solo existe en la tarjeta abierta, para no redibujar la pantalla en reposo. El tipo de aviso viaja en `hyper_island_type`. **Siguiente paso: 46, solo cuando el usuario lo pida.**
+
+## Octava versión: aspecto más cercano a las apps de terceros (aprobada)
+
+### Objetivo
+Que la cápsula propia tenga el color, el movimiento y el reproductor de dynamicSpot y Material Capsule. Código propio, sin dependencias nuevas ni ajustes nuevos.
+
+### Hechos
+- dynamicSpot, según sus notas de versión: visualizador con el color de la carátula, barra de reproducción táctil y colores Material You. Material Capsule, según reseñas: estilo Material 3 Expressive.
+- En la cápsula actual las barras son blancas o negras, no hay barra de reproducción, los botones de música son iconos sueltos, el contenido cambia con un fundido simple y la burbuja aparece de golpe.
+- `NowPlaying` no lee posición ni duración; el `MediaController` que guarda sí las ofrece.
+
+### Tareas
+- [~] 49. Color de acento: sacar un color vivo de la carátula, con contraste suficiente sobre el fondo. Lo usan las barras y el reproductor. Prueba unitaria del contraste y de las carátulas grises.
+- [~] 50. Tarjeta de música: barra de reproducción arrastrable con tiempos, botón central relleno con el acento, botones laterales más suaves, icono de la app sobre la carátula y degradado suave con el color de la carátula. Sin duración (radio, directos), sin barra. Prueba unitaria de la posición y los tiempos (49)
+- [~] 51. Movimiento: el contenido entra con escala y fundido; la burbuja sale de la cápsula y vuelve a ella con rebote; los botones se encogen al pulsarlos. Respeta la velocidad elegida.
+- [~] 52. Tarjetas de avisos: degradado suave con el color del aviso, primer botón relleno con ese color y barra de progreso más gruesa y animada (49)
+- [~] 53. Suite completa, prueba en el teléfono, medir CPU en reposo y con música, instalar la versión normal (50-52)
+
+### Aceptación
+- Todo texto e icono se lee sobre cualquier carátula y con cualquier fondo elegido en Apariencia.
+- En reposo sin música: 0 fotogramas. Con música: no más consumo que ahora.
+- Un color elegido por el usuario en Apariencia manda sobre el degradado.
+
+### Exclusiones
+- Desenfoque del fondo: Android desenfoca la pantalla entera detrás de la ventana, no solo la cápsula.
+- Visualizador con el sonido real: exige permiso de micrófono y gasto constante. Las barras siguen simuladas.
+- La tarea 46 (favoritos, notas, linterna...) añade funciones, no aspecto; sigue aparte.
+
+### Riesgos
+- La barra de reproducción recibe el arrastre lateral, que en el resto de la tarjeta la cierra.
+- Hay más dibujo con la tarjeta abierta; la posición se actualiza una vez por segundo y solo con ella abierta.
+
+Estado de la octava versión (2026-12-30): 49 a 53 hechas, a falta de que el usuario las valide. `NowPlaying` guarda el color vivo de la carátula y la duración; `Ink.accent` lo aclara u oscurece hasta un contraste de 3; `capsuleGlow` solo actúa con fondo negro y sin color propio por tipo. La posición se lee una vez por segundo con la tarjeta abierta. En el teléfono, con un reproductor simulado: arrastre, pausa, cierre al deslizar, carátula gris y canción sin duración. Consumo: 680 ms de CPU y 100 fotogramas en 15 s con música (antes 1270 y 170); 0 y 0 en reposo. **Siguiente paso: validación del usuario con música real.**

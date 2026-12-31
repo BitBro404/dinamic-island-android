@@ -318,6 +318,15 @@ class IslandUpdateResolverTest {
     }
 
     @Test
+    fun permanentIslandOnlyLeadsWhenTheUserRaisesIt() {
+        // Charging, VPN and recordings use property 2 with priority 1 or 2; messages and players use property 1.
+        assertEquals(2, PermanentIslandVisibilityPolicy.property(raised = false))
+        assertTrue(PermanentIslandVisibilityPolicy.priority(raised = false) > 2)
+        assertEquals(1, PermanentIslandVisibilityPolicy.property(raised = true))
+        assertEquals(2, PermanentIslandVisibilityPolicy.priority(raised = true))
+    }
+
+    @Test
     fun permanentIslandIsOnlyRefreshedWhileAlone() {
         assertTrue(PermanentIslandVisibilityPolicy.mayRefresh(otherIslands = 0, hasNativeIsland = false))
         assertFalse(PermanentIslandVisibilityPolicy.mayRefresh(otherIslands = 1, hasNativeIsland = false))

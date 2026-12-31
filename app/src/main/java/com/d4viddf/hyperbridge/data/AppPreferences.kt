@@ -1,5 +1,8 @@
 package com.d4viddf.hyperbridge.data
 
+import com.d4viddf.hyperbridge.service.capsule.CapsuleStyle
+import com.d4viddf.hyperbridge.service.gesture.IslandAction
+import com.d4viddf.hyperbridge.service.gesture.IslandTrigger
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import android.content.Context
@@ -946,6 +949,38 @@ class AppPreferences internal constructor(
     private val WEATHER_ISLAND = "weather_island"
     private val BLUETOOTH_ISLAND = "bluetooth_island"
     private val PANEL_APPS = "panel_apps"
+    private val ISLAND_TAPS = "island_taps"
+    private val OWN_CAPSULE = "own_capsule"
+    private val CAPSULE_STYLE = "capsule_style"
+
+    fun gestureFlow(trigger: IslandTrigger): Flow<IslandAction> = dao.getSettingFlow(trigger.key)
+        .map { IslandAction.decode(it) ?: trigger.default }
+
+    suspend fun setGesture(trigger: IslandTrigger, action: IslandAction) {
+        save(trigger.key, action.encode())
+    }
+
+    /** Off: taps and long presses on the resting pill go to HyperOS. Swipes keep working. */
+    val islandTapsFlow: Flow<Boolean> = dao.getSettingFlow(ISLAND_TAPS)
+        .map { it?.toBoolean() ?: true }
+
+    /** On: the app draws its own capsule over the island of HyperOS. */
+    val ownCapsuleFlow: Flow<Boolean> = dao.getSettingFlow(OWN_CAPSULE)
+        .map { it?.toBoolean() ?: false }
+
+    val capsuleStyleFlow: Flow<CapsuleStyle> = dao.getSettingFlow(CAPSULE_STYLE).map { CapsuleStyle.decode(it) }
+
+    suspend fun setCapsuleStyle(style: CapsuleStyle) {
+        save(CAPSULE_STYLE, style.encode())
+    }
+
+    suspend fun setOwnCapsule(value: Boolean) {
+        save(OWN_CAPSULE, value.toString())
+    }
+
+    suspend fun setIslandTaps(value: Boolean) {
+        save(ISLAND_TAPS, value.toString())
+    }
 
     val isPermanentIslandEnabledFlow: Flow<Boolean> = dao.getSettingFlow(SHOW_PERMANENT_ISLAND)
         .map { it?.toBoolean() ?: true }

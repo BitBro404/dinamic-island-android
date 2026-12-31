@@ -1,5 +1,8 @@
 package com.d4viddf.hyperbridge.service
 
+import com.d4viddf.hyperbridge.ui.panel.WeatherActivity
+import com.d4viddf.hyperbridge.service.gesture.IslandFront
+import com.d4viddf.hyperbridge.service.gesture.IslandGestureService
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
@@ -35,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -67,10 +71,13 @@ class PermanentIslandManager(
 
     fun isIslandActive(): Boolean = isIslandActive
     private var hasNativeIsland = false
+    /** The user swiped the pill in front of an island that HyperOS draws. */
+    private var isRaised = false
     private var currentWidth = 0
     private var isHideInLandscapeEnabled = false
     private var showOnLockscreen = false
     private var isKeyguardLocked = false
+    private var isOwnCapsule = false
     private var pendingDispatchJob: Job? = null
     // Whether 9999 is posted right now, so a dispatch can tell a fresh add from an in-place update.
     private var isPosted = false
@@ -144,6 +151,17 @@ class PermanentIslandManager(
             }
         }
         scope.launch {
+            // Without the accessibility service nobody draws the capsule, so the pill has to come back.
+            preferences.ownCapsuleFlow.combine(IslandGestureService.isRunning, Boolean::and).collectLatest { enabled ->
+                synchronized(this@PermanentIslandManager) {
+                    if (isOwnCapsule != enabled) {
+                        isOwnCapsule = enabled
+                        updateStateLocked()
+                    }
+                }
+            }
+        }
+        scope.launch {
             preferences.weatherIslandFlow.collectLatest { enabled ->
                 synchronized(this@PermanentIslandManager) {
                     if (isWeatherEnabled != enabled) {
@@ -196,10 +214,11 @@ class PermanentIslandManager(
     }
 
     @Synchronized
-    fun onActiveNotificationsChanged(count: Int, hasNative: Boolean = false) {
+    fun onActiveNotificationsChanged(count: Int, hasNative: Boolean, raised: Boolean) {
         val couldRefresh = mayRefresh()
         currentRealNotifications = count
         hasNativeIsland = hasNative
+        setRaised(raised)
         updateStateLocked()
         // HyperOS can hide the pill behind other islands without telling: assert it again when they end.
         if (!couldRefresh && mayRefresh() && isIslandActive && isPosted) scheduleDispatchLocked()
@@ -218,10 +237,14 @@ class PermanentIslandManager(
     // re-assert the island even when present: on screen on / unlock / (re)connect, and on the
     // 1-minute tick so a swiped pill comes back. Re-asserting a visible pill is an in-place
     // update HyperOS draws identically (checked frame by frame on HyperOS 4).
-    // The pill stays posted while other islands run. HyperOS 3 draws two: the newest big and the
-    // other as a bubble with its small picture, here the weather. Removing it instead (#335) left
-    // the cutout empty for ~1 s after every island, which looked like the island closing.
-    private fun desiredActive(): Boolean {
+    // The pill stays posted while other islands run. HyperOS 3 draws two, by priority: one big and the
+    // other as a bubble with its small picture, here the weather. Removing it instead (#335) left the
+    // cutout empty for ~1 s after every island, and for good when HyperOS had hidden the music player,
+    // which this app cannot see. Its property and priority leave both places to whatever is going on.
+    // The capsule of the app takes its place while unlocked: next to music it would peek out as a bubble.
+    private fun desiredActive(): Boolean = wantsIsland() && (!isOwnCapsule || isKeyguardLocked)
+
+    private fun wantsIsland(): Boolean {
         val isLandscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         return PermanentIslandVisibilityPolicy.desiredActive(
             enabled = isPermanentIslandEnabled,
@@ -230,17 +253,37 @@ class PermanentIslandManager(
         )
     }
 
+    /**
+     * HyperOS orders islands when they are added, so a new priority needs a new post.
+     * @return true when the pill was removed and its new post is on the way.
+     */
+    private fun setRaised(raised: Boolean): Boolean {
+        if (isRaised == raised) return false
+        isRaised = raised
+        if (!isIslandActive || !isPosted) return false
+        removePermanentIsland()
+        scheduleDispatchLocked()
+        return true
+    }
+
     private fun mayRefresh() = PermanentIslandVisibilityPolicy.mayRefresh(currentRealNotifications, hasNativeIsland)
 
     fun stop() {
+        IslandFront.state.value = IslandFront()
         runCatching { context.unregisterReceiver(screenReceiver) }
     }
 
     @Synchronized
-    fun reconcile(count: Int, hasNative: Boolean, isIslandPresent: Boolean, refresh: Boolean) {
+    fun reconcile(count: Int, hasNative: Boolean, raised: Boolean, isIslandPresent: Boolean, refresh: Boolean) {
         currentRealNotifications = count
         hasNativeIsland = hasNative
+        val isReposting = setRaised(raised)
         if (refresh && isWeatherEnabled && powerManager?.isInteractive == true) weatherSource.refreshIfStale()
+        if (isReposting) {
+            // isIslandPresent was read before the removal, and posting now would be swallowed.
+            updateStateLocked()
+            return
+        }
         val shouldShow = desiredActive()
         val isLandscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (shouldShow && isIslandPresent && refresh) {
@@ -252,6 +295,7 @@ class PermanentIslandManager(
             isIslandActive = true
             isPosted = true
             if (mayRefresh()) dispatchPermanentIsland()
+            publishFront()
             return
         }
         isIslandActive = isIslandPresent
@@ -275,6 +319,15 @@ class PermanentIslandManager(
                 removePermanentIsland()
             }
         }
+        publishFront()
+    }
+
+    private fun publishFront() {
+        IslandFront.state.value = IslandFront(
+            pill = isIslandActive,
+            other = !mayRefresh(),
+            capsule = isOwnCapsule && wantsIsland()
+        )
     }
 
     private fun scheduleDispatchLocked() {
@@ -328,18 +381,19 @@ class PermanentIslandManager(
 
             val resourceBundle = builder.buildResourceBundle()
             // Property 0 keeps HyperOS drawing the pill over the keyguard, but such an island ignores
-            // taps, so it is only used while locked; 1 is the toolkit default.
-            val islandProperty = if (showOnLockscreen && isKeyguardLocked) KEYGUARD_ISLAND_PROPERTY else 1
+            // taps, so it is only used while locked.
+            val islandProperty = if (showOnLockscreen && isKeyguardLocked) KEYGUARD_ISLAND_PROPERTY
+                else PermanentIslandVisibilityPolicy.property(isRaised)
             val data = HyperIslandData(
                 resourceBundle,
-                builder.buildJsonParam(HyperIslandProtocolOptions(islandProperty = islandProperty))
+                builder.buildJsonParam(HyperIslandProtocolOptions(islandProperty, islandPriority = PermanentIslandVisibilityPolicy.priority(isRaised)))
             )
 
             val notifBuilder = NotificationCompat.Builder(context, "hyper_bridge_notification_channel")
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle("Permanent Island")
                 .setContentText("Empty Island")
-                .setContentIntent(panelIntent())
+                .setContentIntent(if (weather != null) activityIntent(WeatherActivity::class.java) else panelIntent())
                 .setPriority(NotificationCompat.PRIORITY_MIN)
                 .setOngoing(true)
 
@@ -355,10 +409,12 @@ class PermanentIslandManager(
         }
     }
 
-    private fun panelIntent(): PendingIntent = PendingIntent.getActivity(
+    private fun panelIntent() = activityIntent(PanelActivity::class.java)
+
+    private fun activityIntent(activity: Class<*>): PendingIntent = PendingIntent.getActivity(
         context,
         PERMANENT_BRIDGE_ID,
-        Intent(context, PanelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(context, activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 

@@ -1,0 +1,153 @@
+package com.d4viddf.hyperbridge.service.capsule
+
+import android.app.Notification
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.drawable.Icon
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.graphics.drawable.toBitmap
+import com.d4viddf.hyperbridge.service.PermanentIslandManager
+import com.d4viddf.hyperbridge.service.charging.ChargingIslandController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+class CapsuleIsland(
+    val id: Int,
+    val content: IslandContent,
+    val pictures: Map<String, Bitmap>,
+    val actions: List<CapsuleAction>,
+    /** When it arrived or last had something new to say. */
+    val since: Long,
+    val tint: CapsuleTint?,
+    val notification: Notification
+)
+
+/** [icon] is only there for the buttons without a [title], such as the ones of a call. */
+class CapsuleAction(val title: String, val icon: Bitmap?, val action: Notification.Action)
+
+/**
+ * The islands of the app while its own capsule is on. Everything the app sends to HyperOS goes through
+ * [take] first. Islands the capsule cannot draw still go to HyperOS, and then the capsule steps aside.
+ */
+object CapsuleIslands {
+    data class State(val islands: List<CapsuleIsland> = emptyList(), val hasOnHyperOs: Boolean = false)
+
+    /** In the notifications of the app: the kind of the one behind them. */
+    const val EXTRA_TYPE = "hyper_island_type"
+    private const val ICON_PX = 192
+    private const val LARGE_ICON = "large"
+    private const val SMALL_ICON = "small"
+    private val mutableState = MutableStateFlow(State())
+    val state: StateFlow<State> = mutableState
+
+    private val handler = Handler(Looper.getMainLooper())
+    /** Every island alive, wherever it is drawn. The value is null for those only HyperOS can draw. */
+    private val all = LinkedHashMap<Int, Pair<Notification, CapsuleIsland?>>()
+    private var isActive = false
+
+    /** @return true when the capsule shows it, so HyperOS must not get it. */
+    @Synchronized
+    fun take(context: Context, id: Int, notification: Notification): Boolean {
+        if (id == PermanentIslandManager.PERMANENT_BRIDGE_ID) return false
+        val previous = all[id]?.second
+        // Drawing the icons is only worth it when the capsule shows them.
+        val island = read(context, id, notification, previous, withPictures = isActive)
+        all[id] = notification to island
+        if (notification.timeoutAfter > 0) {
+            // Android does this for posted notifications; this one never reaches it.
+            handler.postDelayed({ expire(id, notification) }, notification.timeoutAfter)
+        }
+        publish()
+        return isActive && island != null
+    }
+
+    @Synchronized
+    fun drop(id: Int) {
+        if (all.remove(id) != null) publish()
+    }
+
+    /** @return the islands that have to move: to the capsule when [active], back to HyperOS when not. */
+    @Synchronized
+    fun setActive(context: Context, active: Boolean): Map<Int, Notification> {
+        if (isActive == active) return emptyMap()
+        isActive = active
+        if (active) all.replaceAll { id, (notification, island) ->
+            notification to island?.let { read(context, id, notification, it, withPictures = true) }
+        }
+        publish()
+        return all.filterValues { it.second != null }.mapValues { it.value.first }
+    }
+
+    @Synchronized
+    private fun expire(id: Int, notification: Notification) {
+        if (all[id]?.first === notification) drop(id)
+    }
+
+    private fun publish() {
+        mutableState.value = State(all.values.mapNotNull { it.second }, hasOnHyperOs = all.values.any { it.second == null })
+    }
+
+    private fun read(
+        context: Context, id: Int, notification: Notification, previous: CapsuleIsland?, withPictures: Boolean
+    ): CapsuleIsland? {
+        val extras = notification.extras
+        if (extras.containsKey("miui.focus.rv")) return null
+        val focus = IslandContent.parse(extras.getString("miui.focus.param"))
+        val content = focus ?: standard(notification) ?: return null
+        val focusPictures = extras.getBundle("miui.focus.pics")
+        val focusActions = extras.getBundle("miui.focus.actions")
+        fun picture(key: String): Icon? = when {
+            focus != null -> focusPictures?.getParcelable(key, Icon::class.java)
+            key == LARGE_ICON -> notification.getLargeIcon()
+            else -> notification.smallIcon
+        }
+        fun action(key: String): Notification.Action? =
+            if (focus != null) focusActions?.getParcelable(key, Notification.Action::class.java)
+            else notification.actions?.getOrNull(key.toInt())
+        val isRunning = content.clock != null || content.progress != null
+        // A timer or a download that moves on has nothing new to say.
+        val isRepeated = previous != null && (previous.notification === notification || isRunning ||
+            notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || previous.content == content)
+        return CapsuleIsland(
+            id = id,
+            content = content,
+            pictures = if (!withPictures) emptyMap() else listOfNotNull(content.leftPic, content.rightPic, content.smallPic, content.cardPic).distinct()
+                .mapNotNull { key -> picture(key)?.let { bitmap(context, it) }?.let { key to it } }.toMap(),
+            actions = content.actions.mapNotNull { (key, title) ->
+                val action = action(key) ?: return@mapNotNull null
+                val label = action.title?.toString()?.takeIf { it.isNotBlank() } ?: title.orEmpty()
+                val icon = if (label.isEmpty() && withPictures) action.getIcon()?.let { bitmap(context, it) } else null
+                CapsuleAction(label, icon, action)
+            },
+            since = if (isRepeated) previous.since else SystemClock.elapsedRealtime(),
+            tint = CapsuleTint.of(extras.getString(EXTRA_TYPE), id == ChargingIslandController.NOTIFICATION_ID, content),
+            notification = notification
+        )
+    }
+
+    /** For the apps the user set to the Live Updates of Android, which carry nothing for HyperOS. */
+    private fun standard(notification: Notification): IslandContent? {
+        val extras = notification.extras
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.takeIf { it.isNotBlank() } ?: return null
+        val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX)
+        val hasProgress = max > 0 && !extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)
+        val hasClock = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && notification.`when` > 0
+        val icon = if (notification.getLargeIcon() != null) LARGE_ICON else SMALL_ICON
+        return IslandContent(
+            leftPic = icon, leftText = null, rightPic = null,
+            rightText = extras.getCharSequence("android.shortCriticalText")?.toString()?.takeIf { it.isNotBlank() } ?: title,
+            clock = if (hasClock) IslandClock(notification.`when`, extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)) else null,
+            progress = if (hasProgress) (extras.getInt(Notification.EXTRA_PROGRESS) * 100L / max).toInt().coerceIn(0, 100) else null,
+            smallPic = icon, title = title,
+            detail = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() },
+            cardPic = icon,
+            actions = notification.actions.orEmpty().indices.map { it.toString() to null },
+            color = null, opensFor = 0
+        )
+    }
+
+    private fun bitmap(context: Context, icon: Icon): Bitmap? =
+        runCatching { icon.loadDrawable(context)?.toBitmap(ICON_PX, ICON_PX) }.getOrNull()
+}

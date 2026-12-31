@@ -11,7 +11,6 @@ import android.graphics.drawable.Icon
 import android.service.notification.StatusBarNotification
 import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.d4viddf.hyperbridge.R
@@ -477,7 +476,7 @@ class VpnIslandController(
     }
 
     private fun cancelIsland() {
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
         setReportedActive(false)
     }
 

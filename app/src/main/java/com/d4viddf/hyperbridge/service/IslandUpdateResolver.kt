@@ -167,9 +167,17 @@ class InternalBridgeReplacementRegistry(
 }
 
 object PermanentIslandVisibilityPolicy {
-    /** Other islands do not hide the pill: HyperOS shrinks it to a bubble next to them. */
+    /** Other islands do not hide the pill: its [property] and [priority] put it behind them. */
     fun desiredActive(enabled: Boolean, hideInLandscape: Boolean, isLandscape: Boolean): Boolean =
         enabled && !(hideInLandscape && isLandscape)
+
+    /**
+     * HyperOS puts property 1 before 2, whatever the priority, and then the lowest priority first. Other
+     * islands use either property with priority 1 or 2, so weather only leads alone, unless [raised].
+     */
+    fun property(raised: Boolean): Int = if (raised) 1 else 2
+
+    fun priority(raised: Boolean): Int = if (raised) 2 else 3
 
     /** An update while another island runs could take its place, so the pill is only refreshed alone. */
     fun mayRefresh(otherIslands: Int, hasNativeIsland: Boolean): Boolean = otherIslands == 0 && !hasNativeIsland

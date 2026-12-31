@@ -475,3 +475,43 @@ Cambiar todo el aspecto con un toque y abrir desde la cápsula tarjetas útiles 
 - La nota se escribe en la app: el teclado no funciona bien sobre una ventana de accesibilidad.
 
 Estado de la undécima versión (2026-12-30): 68 a 74 hechas, a falta de que el usuario las valide. Los temas incluidos conservan tamaño y posición, además de los colores por app. Ajustes nuevos: `capsule_themes` y `capsule_cards`. La nota se escribe en `NoteActivity`. Suite: 842 pruebas, 0 fallos.
+
+## Duodécima versión: lados, posición e iconos a elección (aprobada)
+
+### Objetivo
+El usuario decide qué se ve a cada lado de la cámara, dónde exactamente, con qué icono, y cuánto mide y dónde está la cápsula, para todas las apps o para una sola.
+
+### Hechos
+- Hoy cada tipo dibuja sus lados por su cuenta: `IslandRest`, `EventRest`, `MusicRest`, `WeatherRest`. Solo los avisos se pueden cambiar, y los dos lados a la vez.
+- Ya hay ancho (30-46 %), alto (80-130 %), X (±40 dp) e Y (0-12 dp), con límites estrechos. La tarjeta abierta no se puede mover ni cambiar de ancho.
+- `material-icons-extended` ya está en el proyecto: no hace falta una dependencia para los iconos.
+
+### Diseño
+- `SideStyle` (qué muestra, icono, color, tamaño, X, Y) para izquierda y derecha. Vale el más concreto: app, después tipo (música, clima, temporizador, carga, evento, mensaje, llamada, descarga), después todos.
+- Sin cambios guardados, cada lado sigue en automático: el aspecto actual.
+- Iconos guardados por nombre; uno desconocido vuelve a automático.
+
+### Tareas
+- [~] 75. Modelo `SideStyle` con herencia app > tipo > todos, límites y guardado en `capsule_style`. Pruebas: herencia, estilos viejos iguales, nombre de icono desconocido.
+- [~] 76. Un solo dibujo de lados para avisos, eventos, música y clima: automático, nada, icono de la app, foto o carátula, icono elegido, texto, título, nombre de la app, tiempo, progreso, hora y batería. Los mismos en la izquierda y en la derecha (75)
+- [~] 77. Colocación de cada lado: X e Y de 1 en 1 dp, tamaño de icono y de texto. Arrastrando en la vista previa o con controles - y + (76)
+- [~] 78. Cápsula: ancho 20-100 %, alto 60-200 %, X ±150 dp, Y hasta 60 dp, ancho propio para avisos con texto. Tarjeta abierta: ancho, X e Y. La franja de gestos y la burbuja siguen a la cápsula. Pruebas de límites (75)
+- [~] 79. Selector con unos 200 iconos por categorías, buscador y color propio (75)
+- [~] 80. Pestaña "Lados": elegir a qué se aplica (todos, tipo o app), lado, contenido, icono y posición, con vista previa y volver a automático (76, 77, 79)
+- [~] 81. Suite completa, prueba en el teléfono, consumo en reposo y versión normal (78, 80)
+
+### Aceptación
+- Cualquier contenido puede ir a cualquier lado, para todas las apps o para una.
+- Sin tocar nada, la isla se ve igual que ahora.
+- En reposo, 0 fotogramas; la hora se actualiza una vez por minuto.
+
+### Límites y riesgos
+- La cámara ocupa el centro: lo que se mueva hasta ahí queda tapado. La vista previa la dibuja.
+- Hacia arriba solo se llega al borde de la pantalla: la cápsula ya está casi pegada.
+- Más pequeña o apartada, asoma la isla vacía de HyperOS.
+- Una cápsula grande cubre más barra de estado y sus toques.
+
+### Exclusiones
+- Imágenes propias de la galería como icono y paquetes de iconos: solo si el usuario los pide.
+
+Estado de la duodécima versión (2026-12-30): 75 a 81 hechas, a falta de que el usuario las valide. Dibujo común en `Sides.kt`; modelo en `SideStyle.kt`; 268 iconos en `CapsuleIcon.kt`; ajustes en `SideSettings.kt`. Todo se guarda en `capsule_style`. Los temas conservan los lados elegidos. Suite: 850 pruebas, 0 fallos.

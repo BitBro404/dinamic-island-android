@@ -25,7 +25,7 @@ class CapsuleStyleTest {
     fun savedValuesThatCannotBeUsedDoNotBreakTheCapsule() {
         listOf(null, "", "{", "[]").forEach { assertEquals(CapsuleStyle(), CapsuleStyle.decode(it)) }
         val odd = CapsuleStyle.decode("""{"width":900,"speed":0,"background":"PLAID","later":1,"border":1}""")
-        assertEquals(CapsuleStyle(width = 46, speed = 50, border = 1), odd)
+        assertEquals(CapsuleStyle(width = CapsuleStyle.WIDTH.last, speed = 50, border = 1), odd)
     }
 
     @Test
@@ -41,10 +41,34 @@ class CapsuleStyleTest {
         listOf(CapsuleStyle.HEIGHT.first, CapsuleStyle.HEIGHT.last).forEach {
             assertTrue(CapsuleStyle(height = it).restTop(130f) >= 0f)
         }
-        val widest = CapsuleStyle(width = CapsuleStyle.WIDTH.last)
-        // On a screen of 375 dp with a bubble of 46 dp and its gap, moved to the right as far as it goes.
-        assertTrue(375 * (1 + widest.restWidth(isWide = true)) / 2 + CapsuleStyle.OFFSET_X.last + 46 <= 375)
-        assertTrue(widest.restWidth(isWide = true) > widest.restWidth(isWide = false))
+        val screen = 375f
+        for (width in listOf(20, 36, 60, 100)) for (x in listOf(-150, -40, 0, 40, 150)) for (isWide in listOf(false, true)) {
+            val style = CapsuleStyle(width = width, offsetX = x)
+            val (left, right) = style.edges(screen, isWide)
+            assertTrue("$width $x $isWide", left >= -0.01f && right <= screen + 0.01f)
+            val (from, to) = style.touchEdges(screen, 46f)
+            assertTrue(from <= left + 0.01f && to >= right - 0.01f && from >= 0f && to <= screen)
+        }
+        assertTrue(CapsuleStyle(width = 60).restWidth(isWide = true) >= 0.6f)
+        assertEquals(0f, CapsuleStyle(offsetY = -20).top(40f))
+        assertEquals(0f, CapsuleStyle(openY = -60).openTop(40f))
+    }
+
+    @Test
+    fun theBubbleGoesWhereItFits() {
+        assertTrue(!CapsuleStyle().isBubbleLeft(375f, isWide = false, room = 46f))
+        assertTrue(CapsuleStyle(offsetX = 150).isBubbleLeft(375f, isWide = false, room = 46f))
+        assertTrue(!CapsuleStyle(width = 100).isBubbleLeft(375f, isWide = false, room = 46f))
+    }
+
+    @Test
+    fun theCardAndTheCapsuleStayAsTheyWere() {
+        val style = CapsuleStyle()
+        assertEquals(351f, style.openWidth(375f))
+        assertEquals(style.restTop(40f), style.top(40f))
+        assertEquals(style.top(40f), style.openTop(40f))
+        assertEquals(0.36f, style.restWidth(isWide = false))
+        assertEquals(0.5f, style.restWidth(isWide = true))
     }
 
     @Test

@@ -141,7 +141,7 @@ object CapsuleIslands {
         )
     }
 
-    private fun app(context: Context, packageName: String): CapsuleApp = apps.getOrPut(packageName) {
+    internal fun app(context: Context, packageName: String): CapsuleApp = apps.getOrPut(packageName) {
         val packages = context.packageManager
         val info = runCatching { packages.getApplicationInfo(packageName, 0) }.getOrNull()
         val icon = info?.let { runCatching { packages.getApplicationIcon(it).toBitmap(ICON_PX, ICON_PX) }.getOrNull() }

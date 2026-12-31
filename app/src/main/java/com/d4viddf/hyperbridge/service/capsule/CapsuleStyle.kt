@@ -39,7 +39,15 @@ data class CapsuleStyle(
     val haloStrength: Int = 60,
     /** Charging, Wi-Fi and the like as two icons instead of a text. */
     val eventIcons: Boolean = false,
-    val notices: NoticeStyle = NoticeStyle()
+    val notices: NoticeStyle = NoticeStyle(),
+    /** With a text next to the camera. Null: a bit more than [width]. */
+    val wideWidth: Int? = null,
+    /** Of the open card: percent of the normal width, and distance from its place in dp. */
+    val openWidth: Int = 100,
+    val openX: Int = 0,
+    val openY: Int = 0,
+    /** By package name or by the name of a [SideScope]. */
+    val sides: Map<String, SidesStyle> = emptyMap()
 ) {
     enum class Background(val labelRes: Int) {
         BLACK(R.string.capsule_color_black),
@@ -75,27 +83,66 @@ data class CapsuleStyle(
     }
 
     /** Part of the screen width. An island with a text next to the camera needs more. */
-    fun restWidth(isWide: Boolean): Float = (if (isWide) minOf(width + 14, 52) else width) / 100f
+    fun restWidth(isWide: Boolean): Float = (if (isWide) wideWidth ?: maxOf(width, minOf(width + 14, 52)) else width) / 100f
+
+    /** Distance from the middle of a screen of [screen] dp that keeps the whole capsule on it. */
+    fun restShift(screen: Float, isWide: Boolean): Float = shift(offsetX, screen, screen * restWidth(isWide))
+
+    fun openWidth(screen: Float): Float = (screen - 24) * openWidth / 100
+
+    fun openShift(screen: Float): Float = shift(openX, screen, openWidth(screen))
+
+    private fun shift(wanted: Int, screen: Float, width: Float): Float = ((screen - width) / 2).coerceAtLeast(0f).let { wanted.toFloat().coerceIn(-it, it) }
+
+    /** The bubble goes to the left when only there it fits. [room] is what it takes, with its gap. */
+    fun isBubbleLeft(screen: Float, isWide: Boolean, room: Float): Boolean {
+        val (left, right) = edges(screen, isWide)
+        return right + room > screen && left - room >= 0
+    }
+
+    /** The left and the right of the capsule. */
+    fun edges(screen: Float, isWide: Boolean): Pair<Float, Float> {
+        val half = screen * restWidth(isWide) / 2
+        val center = screen / 2 + restShift(screen, isWide)
+        return center - half to center + half
+    }
+
+    /** Everything a closed capsule can take, narrow or wide, with its bubble. */
+    fun touchEdges(screen: Float, room: Float): Pair<Float, Float> {
+        val all = listOf(false, true).map { isWide ->
+            val (left, right) = edges(screen, isWide)
+            if (isBubbleLeft(screen, isWide, room)) left - room to right else left to right + room
+        }
+        return all.minOf { it.first }.coerceAtLeast(0f) to all.maxOf { it.second }.coerceAtMost(screen)
+    }
 
     /** In the unit of [barHeight]. */
     fun restHeight(barHeight: Float): Float = barHeight * COVERING_HEIGHT * height / 100
 
-    /** Distance from the top edge without [offsetY]: a lower or taller capsule keeps the camera in its middle. */
+    /** Without [offsetY]: a lower or taller capsule keeps the camera in its middle. */
     fun restTop(barHeight: Float): Float = ((barHeight - restHeight(barHeight)) / 2 - barHeight * CAMERA_RISE).coerceAtLeast(0f)
+
+    /** Distance from the top edge of the closed capsule, and of the open card. */
+    fun top(barHeight: Float): Float = (restTop(barHeight) + offsetY).coerceAtLeast(0f)
+    fun openTop(barHeight: Float): Float = (top(barHeight) + openY).coerceAtLeast(0f)
 
     fun encode(): String = json.encodeToString(this)
 
     internal fun inRange() = copy(
         width = width.coerceIn(WIDTH), height = height.coerceIn(HEIGHT), offsetX = offsetX.coerceIn(OFFSET_X),
         offsetY = offsetY.coerceIn(OFFSET_Y), corners = corners.coerceIn(CORNERS), border = border.coerceIn(BORDER),
-        opacity = opacity.coerceIn(OPACITY), speed = speed.coerceIn(SPEED), haloStrength = haloStrength.coerceIn(HALO), notices = notices.inRange()
+        opacity = opacity.coerceIn(OPACITY), speed = speed.coerceIn(SPEED), haloStrength = haloStrength.coerceIn(HALO), notices = notices.inRange(),
+        wideWidth = wideWidth?.coerceIn(WIDTH), openWidth = openWidth.coerceIn(OPEN_WIDTH), openX = openX.coerceIn(OFFSET_X), openY = openY.coerceIn(OPEN_Y),
+        sides = sides.mapValues { it.value.inRange() }
     )
 
     companion object {
-        val WIDTH = 30..46
-        val HEIGHT = 80..130
-        val OFFSET_X = -40..40
-        val OFFSET_Y = 0..12
+        val WIDTH = 20..100
+        val HEIGHT = 60..200
+        val OFFSET_X = -150..150
+        val OFFSET_Y = -20..60
+        val OPEN_WIDTH = 60..100
+        val OPEN_Y = -60..60
         val CORNERS = 0..100
         val BORDER = 0..4
         /** Lower than this, the text cannot be read over the status bar. */

@@ -55,7 +55,7 @@ import com.d4viddf.hyperbridge.service.capsule.accentOr
 import com.d4viddf.hyperbridge.service.capsule.capsuleColor
 import com.d4viddf.hyperbridge.service.capsule.halo
 import com.d4viddf.hyperbridge.service.capsule.vividColor
-import com.d4viddf.hyperbridge.service.capsule.withAppColorsOf
+import com.d4viddf.hyperbridge.service.capsule.withAppsOf
 import kotlinx.coroutines.launch
 
 /** Changes the whole look with one tap. */
@@ -92,7 +92,7 @@ internal fun ThemeSettings(current: CapsuleStyle) {
     }
     Text(stringResource(R.string.themes_own), style = MaterialTheme.typography.titleMedium)
     saved.themes.forEach { theme ->
-        val style = theme.style.withAppColorsOf(current)
+        val style = theme.style.withAppsOf(current)
         Row(verticalAlignment = Alignment.CenterVertically) {
             ThemeTile(theme.name, style, style == current, Modifier.weight(1f)) { apply(style, current) }
             IconButton(onClick = { renamed = theme }) { Icon(Icons.Filled.Edit, stringResource(R.string.themes_rename)) }

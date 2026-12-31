@@ -154,22 +154,27 @@ class IslandGestureService : AccessibilityService() {
     private fun hasNotificationPermission() =
         checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    /** Centered on the island, plus the bubble at its right when the app draws it. */
+    /** Centered on the island. When the app draws it, wherever the user put it, with room for the bubble. */
     private fun place() {
         val screen = resources.displayMetrics.widthPixels
         if (!isCapsuleShown) {
             params.width = (screen * STRIP_WIDTH).toInt()
             params.height = barHeight
             params.x = 0
+            params.y = 0
             return
         }
         val style = capsule.style
         val density = resources.displayMetrics.density
-        val height = style.restHeight(barHeight.toFloat())
-        val bubble = height * 1.2f
-        params.width = (screen * style.restWidth(isWide = true) + bubble).toInt()
-        params.height = maxOf(barHeight, (style.restTop(barHeight.toFloat()) + style.offsetY * density + height).toInt())
-        params.x = (bubble / 2 + style.offsetX * density).toInt()
+        val (left, right) = style.touchEdges(screen / density, capsule.bubbleRoom)
+        params.width = ((right - left) * density).toInt()
+        params.x = ((left + right) / 2 * density - screen / 2f).toInt()
+        val bar = barHeight / density
+        val top = style.top(bar)
+        // Moved down, it leaves the touches above it to what is there.
+        val start = if (top > bar / 4) top else 0f
+        params.y = (start * density).toInt()
+        params.height = ((maxOf(if (start > 0) 0f else bar, top + style.restHeight(bar)) - start) * density).toInt()
     }
 
     private fun addStrip() {
@@ -284,7 +289,12 @@ class IslandGestureService : AccessibilityService() {
         }
     }
 
-    private fun isLeft(x: Float) = x < resources.displayMetrics.widthPixels / 2f
+    /** Of the capsule, which may be away from the middle. */
+    private fun isLeft(x: Float): Boolean {
+        val metrics = resources.displayMetrics
+        val shift = if (isCapsuleShown) capsule.style.restShift(metrics.widthPixels / metrics.density, isWide = false) else 0f
+        return x < metrics.widthPixels / 2f + shift * metrics.density
+    }
 
     /** With another island in front, taps belong to it: it opens the alert or shows its buttons. */
     private fun leavesTapsToIsland() = !isCapsuleShown && (IslandFront.state.value.other || !tapsEnabled)

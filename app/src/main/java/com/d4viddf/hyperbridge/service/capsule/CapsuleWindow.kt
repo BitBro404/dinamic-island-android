@@ -47,6 +47,7 @@ class CapsuleWindow(
     private var isAnnouncing = false
     private var chosen by mutableStateOf<CapsulePolicy.Slot?>(null)
     private var chosenAt = 0L
+    private var barHeight = 0
 
     private fun order(music: NowPlaying?, islands: List<CapsuleIsland>, hasWeather: Boolean): List<CapsulePolicy.Slot> =
         CapsulePolicy.order(islands.map { CapsulePolicy.Island(it.id, it.since) }, music?.since, hasWeather)
@@ -63,7 +64,7 @@ class CapsuleWindow(
     fun show() {
         if (view != null) return
         val metrics = windowManager.maximumWindowMetrics
-        val barHeight = metrics.windowInsets.getInsetsIgnoringVisibility(
+        barHeight = metrics.windowInsets.getInsetsIgnoringVisibility(
             WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
         ).top
         if (barHeight <= 0) return
@@ -157,11 +158,23 @@ class CapsuleWindow(
         val slots = slots()
         val bubble = CapsulePolicy.bubble(slots) ?: return false
         val metrics = context.resources.displayMetrics
-        val isWide = CapsuleIslands.state.value.islands.firstOrNull { it.id == slots.first().id }?.isWide(style) == true
-        val right = metrics.widthPixels * (1 + style.restWidth(isWide)) / 2 + style.offsetX * metrics.density
-        if (x < right) return false
+        val screen = metrics.widthPixels / metrics.density
+        val isWide = when (slots.first().kind) {
+            CapsulePolicy.Kind.MUSIC -> nowPlaying.current.value?.isWide(style) == true
+            CapsulePolicy.Kind.WEATHER -> isWeatherWide(style)
+            CapsulePolicy.Kind.ISLAND -> CapsuleIslands.state.value.islands.firstOrNull { it.id == slots.first().id }?.isWide(style) == true
+        }
+        val (left, right) = style.edges(screen, isWide)
+        val at = x / metrics.density
+        if (if (style.isBubbleLeft(screen, isWide, bubbleRoom)) at > left else at < right) return false
         choose(bubble)
         return true
+    }
+
+    /** What the bubble takes next to the capsule, in dp. */
+    val bubbleRoom: Float get() {
+        val density = context.resources.displayMetrics.density
+        return style.restHeight(barHeight / density) + BUBBLE_GAP.value
     }
 
     /** [delete] also removes the notification behind an island. Music and weather only give way to the next one. */

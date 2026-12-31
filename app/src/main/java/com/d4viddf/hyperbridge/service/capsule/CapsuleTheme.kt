@@ -51,11 +51,14 @@ enum class CapsuleTheme(val labelRes: Int, val style: CapsuleStyle) {
 
     /** The size and the place stay: they fit the camera of this phone, not a look. */
     fun on(current: CapsuleStyle): CapsuleStyle =
-        style.copy(width = current.width, height = current.height, offsetX = current.offsetX, offsetY = current.offsetY).withAppColorsOf(current)
+        style.copy(
+            width = current.width, height = current.height, offsetX = current.offsetX, offsetY = current.offsetY,
+            wideWidth = current.wideWidth, openWidth = current.openWidth, openX = current.openX, openY = current.openY
+        ).withAppsOf(current)
 }
 
-/** The colors the user gave to each app belong to the app, not to a look. */
-fun CapsuleStyle.withAppColorsOf(current: CapsuleStyle): CapsuleStyle = copy(notices = notices.copy(appColors = current.notices.appColors))
+/** The colors the user gave to each app, and what each one shows, belong to the app, not to a look. */
+fun CapsuleStyle.withAppsOf(current: CapsuleStyle): CapsuleStyle = copy(sides = current.sides, notices = notices.copy(appColors = current.notices.appColors))
 
 @Serializable
 data class SavedTheme(val name: String, val style: CapsuleStyle)

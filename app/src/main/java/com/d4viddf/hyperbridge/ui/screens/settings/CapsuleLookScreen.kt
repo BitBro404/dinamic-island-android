@@ -18,15 +18,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -53,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -69,10 +74,12 @@ import com.d4viddf.hyperbridge.service.capsule.CapsuleAction
 import com.d4viddf.hyperbridge.service.capsule.CapsuleApp
 import com.d4viddf.hyperbridge.service.capsule.CapsuleEvent
 import com.d4viddf.hyperbridge.service.capsule.CapsuleIsland
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import com.d4viddf.hyperbridge.service.capsule.CapsuleStyle
 import com.d4viddf.hyperbridge.service.capsule.CapsuleSurface
 import com.d4viddf.hyperbridge.service.capsule.CapsuleTint
 import com.d4viddf.hyperbridge.service.capsule.IslandCard
+import com.d4viddf.hyperbridge.service.capsule.IslandClock
 import com.d4viddf.hyperbridge.service.capsule.IslandContent
 import com.d4viddf.hyperbridge.service.capsule.IslandRest
 import com.d4viddf.hyperbridge.service.capsule.LocalCapsuleStyle
@@ -84,6 +91,7 @@ import com.d4viddf.hyperbridge.service.capsule.OwnCard
 import com.d4viddf.hyperbridge.service.capsule.OwnCardView
 import com.d4viddf.hyperbridge.service.capsule.SEEK_HEIGHT
 import com.d4viddf.hyperbridge.service.capsule.SeekLine
+import com.d4viddf.hyperbridge.service.capsule.SideScope
 import com.d4viddf.hyperbridge.service.capsule.accent
 import com.d4viddf.hyperbridge.service.capsule.accentOr
 import com.d4viddf.hyperbridge.service.capsule.capsuleColor
@@ -93,14 +101,16 @@ import com.d4viddf.hyperbridge.service.capsule.isWide
 import com.d4viddf.hyperbridge.service.capsule.islandCardHeight
 import com.d4viddf.hyperbridge.service.capsule.shownTint
 import com.d4viddf.hyperbridge.service.capsule.vividColor
+import com.d4viddf.hyperbridge.service.safeParseColorFallback
 import com.d4viddf.hyperbridge.ui.panel.AppPicker
 import com.d4viddf.hyperbridge.ui.screens.theme.content.ColorPickerSetting
-import com.d4viddf.hyperbridge.service.safeParseColorFallback
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 private enum class LookSection(val labelRes: Int) {
     THEMES(R.string.look_themes),
     CAPSULE(R.string.look_capsule),
+    SIDES(R.string.look_sides),
     NOTICES(R.string.notice_style_title),
     MUSIC(R.string.capsule_tint_music),
     EVENTS(R.string.look_events),
@@ -123,6 +133,8 @@ fun CapsuleLookScreen(onBack: () -> Unit) {
     var chosenCard by rememberSaveable { mutableIntStateOf(0) }
     val cardIndex = chosenCard.coerceIn(0, cards.lastIndex.coerceAtLeast(0))
     var isOpenNotice by rememberSaveable { mutableStateOf(false) }
+    var sideKey by rememberSaveable { mutableStateOf(SideScope.ALL.name) }
+    var isLeftSide by rememberSaveable { mutableStateOf(true) }
     val save = { new: CapsuleStyle -> scope.launch { preferences.setCapsuleStyle(new) }; Unit }
 
     Scaffold(
@@ -142,7 +154,10 @@ fun CapsuleLookScreen(onBack: () -> Unit) {
                     Tab(section == it, onClick = { section = it }, text = { Text(stringResource(it.labelRes)) })
                 }
             }
-            CompositionLocalProvider(LocalCapsuleStyle provides style) { Preview(section, isOpenNotice, cards, cardIndex) }
+            CompositionLocalProvider(LocalCapsuleStyle provides style) {
+                if (section != LookSection.SIDES) Preview(section, isOpenNotice, cards, cardIndex)
+                else SidePreview(sideKey, isLeftSide, onSide = { isLeftSide = it }, onMove = { moving = it }, onDone = { moving?.let(save) })
+            }
             key(section) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
@@ -151,6 +166,9 @@ fun CapsuleLookScreen(onBack: () -> Unit) {
                     val move = { new: CapsuleStyle -> moving = new }
                     val done = { moving?.let(save); Unit }
                     when (section) {
+                        LookSection.SIDES -> SideSettings(
+                            style, sideKey, isLeftSide, onKey = { sideKey = it }, onSide = { isLeftSide = it }, move = move, done = done, save = save
+                        )
                         LookSection.THEMES -> ThemeSettings(style)
                         LookSection.CARDS -> CardSettings(cards, cardIndex, onChosen = { chosenCard = it })
                         LookSection.CAPSULE -> CapsuleSettings(style, move, done, save)
@@ -176,9 +194,18 @@ private fun CapsuleSettings(style: CapsuleStyle, move: (CapsuleStyle) -> Unit, d
 
     Hint(R.string.capsule_style_desc)
     Setting(R.string.capsule_style_width, style.width, CapsuleStyle.WIDTH, " %") { style.copy(width = it) }
+    SwitchRow(R.string.look_wide, R.string.look_wide_desc, style.wideWidth != null) {
+        save(style.copy(wideWidth = if (it) (style.restWidth(isWide = true) * 100).roundToInt() else null))
+    }
+    style.wideWidth?.let { wide -> Setting(R.string.look_wide_width, wide, CapsuleStyle.WIDTH, " %") { style.copy(wideWidth = it) } }
     Setting(R.string.capsule_style_height, style.height, CapsuleStyle.HEIGHT, " %") { style.copy(height = it) }
     Setting(R.string.capsule_style_x, style.offsetX, CapsuleStyle.OFFSET_X, " dp") { style.copy(offsetX = it) }
     Setting(R.string.capsule_style_y, style.offsetY, CapsuleStyle.OFFSET_Y, " dp") { style.copy(offsetY = it) }
+    Text(stringResource(R.string.look_open_card), style = MaterialTheme.typography.titleMedium)
+    Setting(R.string.capsule_style_width, style.openWidth, CapsuleStyle.OPEN_WIDTH, " %") { style.copy(openWidth = it) }
+    if (style.openWidth < 100) Setting(R.string.capsule_style_x, style.openX, CapsuleStyle.OFFSET_X, " dp") { style.copy(openX = it) }
+    Setting(R.string.capsule_style_y, style.openY, CapsuleStyle.OPEN_Y, " dp") { style.copy(openY = it) }
+    Text(stringResource(R.string.look_shape), style = MaterialTheme.typography.titleMedium)
     Setting(R.string.capsule_style_corners, style.corners, CapsuleStyle.CORNERS, " %") { style.copy(corners = it) }
     Setting(R.string.capsule_style_border, style.border, CapsuleStyle.BORDER, " dp") { style.copy(border = it) }
     if (style.border > 0) {
@@ -219,7 +246,7 @@ private fun CapsuleSettings(style: CapsuleStyle, move: (CapsuleStyle) -> Unit, d
         }
     }
     // Music and events too: they have nothing worth a button of their own.
-    val normal = CapsuleStyle(notices = style.notices)
+    val normal = CapsuleStyle(notices = style.notices, sides = style.sides)
     TextButton(onClick = { save(normal) }, enabled = style != normal) { Text(stringResource(R.string.look_reset)) }
 }
 
@@ -300,29 +327,38 @@ private fun AppColors(style: NoticeStyle, save: (NoticeStyle) -> Unit) {
     }
 }
 
+/** The buttons move it one by one, which a finger on the slider cannot do. */
 @Composable
-private fun SliderRow(title: Int, shown: String, value: Int, range: IntRange, onMove: (Int) -> Unit, onDone: () -> Unit) {
+internal fun SliderRow(title: Int, shown: String, value: Int, range: IntRange, onMove: (Int) -> Unit, onDone: () -> Unit) {
     val label = stringResource(title)
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.titleSmall)
             Text(shown, style = MaterialTheme.typography.bodyMedium)
         }
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { onMove(Math.round(it)) },
-            onValueChangeFinished = onDone,
-            valueRange = range.first.toFloat()..range.last.toFloat(),
-            modifier = Modifier.semantics {
-                contentDescription = label
-                stateDescription = shown
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onMove(value - 1); onDone() }, enabled = value > range.first) {
+                Icon(Icons.Filled.Remove, stringResource(R.string.look_less, label))
             }
-        )
+            Slider(
+                value = value.toFloat(),
+                onValueChange = { onMove(Math.round(it)) },
+                onValueChangeFinished = onDone,
+                valueRange = range.first.toFloat()..range.last.toFloat(),
+                modifier = Modifier.weight(1f).semantics {
+                    contentDescription = label
+                    stateDescription = shown
+                }
+            )
+            IconButton(onClick = { onMove(value + 1); onDone() }, enabled = value < range.last) {
+                Icon(Icons.Filled.Add, stringResource(R.string.look_more, label))
+            }
+        }
     }
 }
 
 @Composable
-private fun <T> Choice(title: Int, options: List<T>, selected: T, label: (T) -> Int, onSelect: (T) -> Unit) {
+internal fun <T> Choice(title: Int, options: List<T>, selected: T, label: (T) -> Int, onSelect: (T) -> Unit) {
     Column {
         Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,6 +380,7 @@ private fun Preview(section: LookSection, isOpenNotice: Boolean, cards: List<Own
         contentAlignment = Alignment.Center
     ) {
         val width = maxWidth
+        val screen = LocalConfiguration.current.screenWidthDp
         val cover = remember { sampleCover() }
         val coverAccent = remember { vividColor(cover) }
         val song = stringResource(R.string.capsule_preview_song)
@@ -362,12 +399,12 @@ private fun Preview(section: LookSection, isOpenNotice: Boolean, cards: List<Own
                     val corner = rest / 2 * (style.corners / 100f)
                     val light = style.accentOr(coverAccent) ?: Color.White
                     val halo = if (style.halo == CapsuleStyle.Halo.OFF) Modifier else Modifier.halo(corner, light, style.haloStrength / 100f)
-                    Box(Modifier.offset(style.offsetX.dp, style.offsetY.dp).size(width * style.restWidth(isWide = false), rest).then(halo)) {
+                    Box(Modifier.offset(style.restShift(screen.toFloat(), isWide = false).dp * (width.value / screen), style.offsetY.coerceAtLeast(0).dp).size(width * style.restWidth(isWide = false), rest).then(halo)) {
                         CapsuleSurface(capsuleColor(style, CapsuleTint.MUSIC, cover), Modifier.fillMaxSize(), corner) {
                             MusicRest(cover, isPlaying = false, rest, coverAccent)
                         }
                     }
-                    Card(remember { download(context) }, width)
+                    Card(remember { download(context) }, width * style.openWidth / 100, Modifier.offset(style.openShift(width.value + 24).dp, style.openY.coerceAtLeast(0).dp))
                 }
                 LookSection.NOTICES -> {
                     val name = stringResource(R.string.notice_preview_name)
@@ -389,6 +426,7 @@ private fun Preview(section: LookSection, isOpenNotice: Boolean, cards: List<Own
                         }
                     }
                 }
+                LookSection.SIDES -> Unit
                 LookSection.EVENTS -> {
                     Rest(remember { wifi(context) }, width)
                     Rest(remember { charging(context) }, width)
@@ -409,22 +447,22 @@ private fun Rest(island: CapsuleIsland, width: Dp) {
 }
 
 @Composable
-private fun Card(island: CapsuleIsland, width: Dp) {
+private fun Card(island: CapsuleIsland, width: Dp, modifier: Modifier = Modifier) {
     val style = LocalCapsuleStyle.current
     val tint = island.shownTint(style.notices)
     CapsuleSurface(
-        capsuleColor(style, tint, null), Modifier.fillMaxWidth().height(islandCardHeight(island, style.notices, width)),
+        capsuleColor(style, tint, null), modifier.width(width).height(islandCardHeight(island, style.notices, width)),
         CARD_CORNER * (style.corners / 100f), capsuleGlow(style, tint, island.accent(style), style.notices.glow)
     ) { IslandCard(island, Modifier, onCollapse = {}, onOpened = {}) }
 }
 
 private fun island(
     picture: Bitmap, left: String?, right: String?, title: String, detail: String?, progress: Int?, color: String,
-    tint: CapsuleTint?, event: CapsuleEvent? = null, app: CapsuleApp? = null, buttons: List<String> = emptyList()
+    tint: CapsuleTint?, event: CapsuleEvent? = null, app: CapsuleApp? = null, buttons: List<String> = emptyList(), clock: IslandClock? = null
 ) = CapsuleIsland(
     id = 0,
     content = IslandContent(
-        leftPic = PICTURE, leftText = left, rightPic = null, rightText = right, clock = null, progress = progress, smallPic = PICTURE,
+        leftPic = PICTURE, leftText = left, rightPic = null, rightText = right, clock = clock, progress = progress, smallPic = PICTURE,
         title = title, detail = detail, cardPic = PICTURE, actions = emptyList(), color = color, opensFor = 0
     ),
     pictures = mapOf(PICTURE to picture),
@@ -433,22 +471,30 @@ private fun island(
     notification = Notification().apply { `when` = System.currentTimeMillis() }
 )
 
-private fun message(context: Context, name: String, text: String, buttons: List<String>, photo: Bitmap): CapsuleIsland {
-    val icon = context.packageManager.getApplicationIcon(context.packageName).toBitmap(ICON_PX, ICON_PX)
-    val app = CapsuleApp(context.packageName, context.getString(R.string.app_name), icon, vividColor(icon))
-    return island(photo, null, name, name, text, null, "#FF34C759", CapsuleTint.MESSAGE, app = app, buttons = buttons)
+/** [tint] and [clock] make it a call. */
+internal fun message(
+    context: Context, name: String, text: String, buttons: List<String>, photo: Bitmap, packageName: String = context.packageName,
+    tint: CapsuleTint = CapsuleTint.MESSAGE, clock: IslandClock? = null
+): CapsuleIsland {
+    val app = CapsuleIslands.app(context, packageName)
+    return island(photo, null, name, name, text, null, "#FF34C759", tint, app = app, buttons = buttons, clock = clock)
 }
 
-private fun download(context: Context) = island(
+internal fun timer(context: Context) = island(
+    picture(context, R.drawable.ic_charging_bolt, "#FFFF9500"), null, null, context.getString(R.string.capsule_tint_timer), null, null, "#FFFF9500", CapsuleTint.TIMER,
+    clock = IslandClock(System.currentTimeMillis() + PREVIEW_SONG_MS, isCountdown = true)
+)
+
+internal fun download(context: Context) = island(
     picture(context, R.drawable.ic_launcher_foreground, "#FFFFFFFF"), null, "60%", context.getString(R.string.capsule_tint_progress), "60%", 60, "#FF0A84FF", CapsuleTint.PROGRESS
 )
 
-private fun wifi(context: Context) = island(
+internal fun wifi(context: Context) = island(
     picture(context, R.drawable.ic_toggle_wifi, "#FF34C759"), context.getString(R.string.system_toggle_wifi_on), null,
     context.getString(R.string.system_toggle_wifi), null, null, "#FF34C759", tint = null, event = CapsuleEvent.ON
 )
 
-private fun charging(context: Context) = island(
+internal fun charging(context: Context) = island(
     picture(context, R.drawable.ic_charging_bolt, "#FFFFFFFF"), null, "72%", context.getString(R.string.capsule_tint_charging), null, 72, "#FF34C759",
     CapsuleTint.CHARGING, CapsuleEvent.CHARGING
 )
@@ -465,7 +511,7 @@ internal fun sampleCover(): Bitmap = createBitmap(ICON_PX, ICON_PX).also {
 }
 
 private const val PICTURE = "picture"
-private const val PREVIEW_BAR = 40f
+internal const val PREVIEW_BAR = 40f
 private const val PREVIEW_SONG_MS = 200_000L
 private const val ICON_PX = 192
 private val CARD_CORNER = 36.dp

@@ -104,7 +104,7 @@ import com.d4viddf.hyperbridge.service.weather.Weather
 import com.d4viddf.hyperbridge.service.weather.WeatherSource
 import kotlinx.coroutines.delay
 
-private val BUBBLE_GAP = 6.dp
+internal val BUBBLE_GAP = 6.dp
 /** Room for the bounce of the opening animation. */
 private val CARD_MARGIN = 14.dp
 internal val MUSIC_CARD_HEIGHT = 172.dp
@@ -120,9 +120,32 @@ private const val HALO_OUT_MS = 900
 /** An island older than this was there before the capsule, so its card does not open. */
 private const val NEW_ISLAND_MS = 1_500L
 
-internal fun CapsuleIsland.isWide(style: CapsuleStyle): Boolean = content.clock == null && !showsEvent(style) &&
-    style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
-    listOfNotNull(content.leftText, content.rightText).any { it.length > 4 || content.progress != null }
+internal fun CapsuleIsland.isWide(style: CapsuleStyle): Boolean {
+    val auto = content.clock == null && !showsEvent(style) && style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
+        listOfNotNull(content.leftText, content.rightText).any { it.length > SidesStyle.SHORT_TEXT || content.progress != null }
+    return style.sidesOf(sideScope, app?.packageName).isWide(auto) {
+        when (it) {
+            SideStyle.Shows.TEXT -> content.detail ?: content.rightText ?: content.leftText
+            SideStyle.Shows.TITLE -> content.cardTitle()
+            SideStyle.Shows.APP_NAME -> app?.label
+            else -> null
+        }
+    }
+}
+
+internal fun NowPlaying.isWide(style: CapsuleStyle): Boolean = style.sidesOf(SideScope.MUSIC, controller.packageName).isWide(auto = false) {
+    when (it) {
+        SideStyle.Shows.TEXT -> artist
+        SideStyle.Shows.TITLE -> title
+        // Not its label, but long enough for the same.
+        SideStyle.Shows.APP_NAME -> controller.packageName
+        else -> null
+    }
+}
+
+/** What the weather is called takes room; the degrees do not. */
+internal fun isWeatherWide(style: CapsuleStyle): Boolean =
+    style.sidesOf(SideScope.WEATHER, null).isWide(auto = false) { if (it == SideStyle.Shows.TITLE) "condition" else null }
 
 @Composable
 internal fun Capsule(
@@ -172,30 +195,38 @@ internal fun Capsule(
     val barHeight = with(density) { barHeightPx.toDp() }
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val restHeight = style.restHeight(barHeight.value).dp
-    val top = style.restTop(barHeight.value).dp + style.offsetY.dp
+    val restTop = style.top(barHeight.value).dp
+    val openTop = style.openTop(barHeight.value).dp
+    val cardWidth = style.openWidth(screenWidth.value).dp
     val own = ownCard?.let(cards::getOrNull)
     /** Known once its pieces are drawn. */
     var ownHeight by remember { mutableStateOf(OWN_CARD_HEIGHT) }
     val open = isExpanded && (own != null || front?.kind == CapsulePolicy.Kind.MUSIC || frontIsland != null)
-    val cardHeight = if (own != null) ownHeight else frontIsland?.let { islandCardHeight(it, style.notices, screenWidth - 24.dp) } ?: musicCardHeight(music)
+    val cardHeight = if (own != null) ownHeight else frontIsland?.let { islandCardHeight(it, style.notices, cardWidth) } ?: musicCardHeight(music)
     val haloRoom = if (style.halo == CapsuleStyle.Halo.OFF) 1.dp else HALO_RADIUS
-    LaunchedEffect(open, cardHeight, top, restHeight, haloRoom) {
+    LaunchedEffect(open, cardHeight, openTop, restTop, restHeight, haloRoom) {
         if (open) {
-            onResize(with(density) { (top + cardHeight + CARD_MARGIN).roundToPx() }, true)
+            onResize(with(density) { (openTop + cardHeight + CARD_MARGIN).roundToPx() }, true)
         } else {
             // The window shrinks only after the card is gone, or the animation would be cut.
             delay(COLLAPSE_MS * 100 / style.speed)
-            onResize(with(density) { maxOf(barHeight, top + restHeight + haloRoom).roundToPx() }, false)
+            onResize(with(density) { maxOf(barHeight, restTop + restHeight + haloRoom).roundToPx() }, false)
         }
     }
 
     val shape = spring<Dp>(dampingRatio = 0.78f, stiffness = 420f * style.speed * style.speed / 10_000)
     val fade = 100f / style.speed
-    val restWidth = screenWidth * style.restWidth(frontIsland?.isWide(style) == true)
-    val width by animateDpAsState(if (open) screenWidth - 24.dp else restWidth, shape, label = "width")
+    val isWide = when (front?.kind) {
+        CapsulePolicy.Kind.MUSIC -> music?.isWide(style) == true
+        CapsulePolicy.Kind.WEATHER -> isWeatherWide(style)
+        else -> frontIsland?.isWide(style) == true
+    }
+    val restWidth = screenWidth * style.restWidth(isWide)
+    val width by animateDpAsState(if (open) cardWidth else restWidth, shape, label = "width")
     val height by animateDpAsState(if (open) cardHeight else restHeight, shape, label = "height")
     val corner by animateDpAsState((if (open) CARD_CORNER else restHeight / 2) * (style.corners / 100f), shape, label = "corner")
-    val offsetX by animateDpAsState(if (open) 0.dp else style.offsetX.dp, shape, label = "offset")
+    val offsetX by animateDpAsState((if (open) style.openShift(screenWidth.value) else style.restShift(screenWidth.value, isWide)).dp, shape, label = "offset")
+    val offsetY by animateDpAsState(if (open) openTop else restTop, shape, label = "top")
     val isMusic = own == null && front?.kind == CapsulePolicy.Kind.MUSIC
     val tint = when {
         own != null -> null
@@ -222,12 +253,13 @@ internal fun Capsule(
             else -> halo.animateTo(0f)
         }
     }
+    val bubbleSide = if (style.isBubbleLeft(screenWidth.value, isWide, (restHeight + BUBBLE_GAP).value)) -1 else 1
     /** Still drawn while it goes back into the capsule. */
     var lastBubble by remember { mutableStateOf(bubble) }
     if (bubble != null) lastBubble = bubble
 
     CompositionLocalProvider(LocalCapsuleStyle provides style) {
-        Box(Modifier.fillMaxSize().padding(top = top), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().offset(y = offsetY), contentAlignment = Alignment.TopCenter) {
             if (halo.value > 0f) {
                 val light = LocalInk.current.accent(accent)
                 Box(Modifier.offset(x = offsetX).size(width, height).halo(corner, light, halo.value))
@@ -239,7 +271,7 @@ internal fun Capsule(
                 CapsuleSurface(
                     capsuleColor(style, bubbleTint, bubbleMusic?.cover),
                     Modifier
-                        .offset(x = offsetX + lerp((width - restHeight) / 2, (width + restHeight) / 2 + BUBBLE_GAP, bubbleOut))
+                        .offset(x = offsetX + lerp((width - restHeight) / 2, (width + restHeight) / 2 + BUBBLE_GAP, bubbleOut) * bubbleSide)
                         .size(restHeight),
                     // The same corners as the capsule: a circle next to a square would look like a mistake.
                     corner = restHeight / 2 * (style.corners / 100f)
@@ -266,16 +298,21 @@ internal fun Capsule(
                         Box(swipes.fillMaxSize().wrapContentSize(Alignment.TopCenter, unbounded = true)) {
                             OwnCardView(
                                 card, ownIndex, cards.size,
-                                Modifier.requiredWidth(screenWidth - 24.dp).onSizeChanged { if (ownIndex == ownCard) ownHeight = with(density) { it.height.toDp() } }, onCollapse
+                                Modifier.requiredWidth(cardWidth).onSizeChanged { if (ownIndex == ownCard) ownHeight = with(density) { it.height.toDp() } }, onCollapse
                             )
                         }
                         return@AnimatedContent
                     }
                     when (slot?.kind) {
-                        null -> Unit
+                        // Nothing going on: by itself it stays empty, but the user may want the hour there.
+                        null -> Sides(RestContent(null, null, null, null, null, null, accent = null) { _, _ -> }, restHeight)
                         CapsulePolicy.Kind.WEATHER -> weather?.let { WeatherRest(it, restHeight) }
                         CapsulePolicy.Kind.MUSIC -> music?.let {
-                            if (isCard) MusicCard(it, Modifier.cardSwipes(onUp = onCollapse, onSide = { onCollapse() })) else MusicRest(it.cover, it.isPlaying, restHeight, it.accent)
+                            if (isCard) MusicCard(it, Modifier.cardSwipes(onUp = onCollapse, onSide = { onCollapse() })) else {
+                                val context = LocalContext.current
+                                val app = remember(it.controller.packageName) { CapsuleIslands.app(context, it.controller.packageName) }
+                                MusicRest(it.cover, it.isPlaying, restHeight, it.accent, it.title, it.artist, app)
+                            }
                         }
                         CapsulePolicy.Kind.ISLAND -> island(slot)?.let {
                             if (isCard) {
@@ -332,27 +369,30 @@ private fun Modifier.cardSwipes(onUp: () -> Unit, onSide: (Int) -> Unit): Modifi
     }
 }
 
-/** The camera is in the middle, so the content stays at both ends. */
 @Composable
-internal fun Rest(height: Dp, content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(height).padding(horizontal = height * 0.22f),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) { content() }
+internal fun WeatherRest(weather: Weather, height: Dp) {
+    val temperature = "${weather.temperature}°"
+    Sides(
+        RestContent(SideScope.WEATHER, null, null, null, text = temperature, title = stringResource(weather.kind.labelRes), accent = null) { isLeft, side ->
+            val size = with(LocalDensity.current) { (height * 0.46f * (if (isLeft) side.iconSize else side.textSize) / 100).toSp() }
+            val color = side.color?.let { LocalInk.current.accent(safeParseColorFallback(it, Color.White)) } ?: LocalInk.current.main
+            Text(if (isLeft) weather.emoji else temperature, color = color, fontSize = size, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }, height
+    )
 }
 
 @Composable
-internal fun WeatherRest(weather: Weather, height: Dp) = Rest(height) {
-    val size = with(LocalDensity.current) { (height * 0.46f).toSp() }
-    Text(weather.emoji, fontSize = size)
-    Text("${weather.temperature}°", color = LocalInk.current.main, fontSize = size, fontWeight = FontWeight.SemiBold)
-}
-
-@Composable
-internal fun MusicRest(cover: Bitmap?, isPlaying: Boolean, height: Dp, accent: Color? = null) = Rest(height) {
-    Cover(cover, height * 0.66f, corner = 7.dp)
-    Bars(isPlaying, Modifier.width(height * 0.5f).height(height * 0.42f), LocalCapsuleStyle.current.accentOr(accent))
+internal fun MusicRest(
+    cover: Bitmap?, isPlaying: Boolean, height: Dp, accent: Color? = null, title: String? = null, artist: String? = null, app: CapsuleApp? = null
+) {
+    val own = LocalCapsuleStyle.current.accentOr(accent)
+    Sides(
+        RestContent(SideScope.MUSIC, app?.packageName, app, cover, text = artist, title = title, accent = own) { isLeft, side ->
+            val scale = side.iconSize / 100f
+            if (isLeft) Cover(cover, height * 0.66f * scale, corner = 7.dp)
+            else Bars(isPlaying, Modifier.width(height * 0.5f * scale).height(height * 0.42f * scale), side.color?.let { safeParseColorFallback(it, Color.White) } ?: own)
+        }, height
+    )
 }
 
 @Composable

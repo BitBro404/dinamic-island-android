@@ -1,8 +1,6 @@
 package com.d4viddf.hyperbridge.service.capsule
 
-import android.content.Context
 import android.content.Intent
-import android.os.BatteryManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -124,8 +122,5 @@ private fun Tile(modifier: Modifier = Modifier, content: @Composable androidx.co
     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(LocalInk.current.tile).then(modifier).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, content = content
 )
-
-private fun batteryPercent(context: Context): Int =
-    context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
 
 private const val NOTE_LINES = 5

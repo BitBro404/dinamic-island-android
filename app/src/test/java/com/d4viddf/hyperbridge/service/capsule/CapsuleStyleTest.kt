@@ -54,4 +54,20 @@ class CapsuleStyleTest {
         assertEquals(CapsuleTint.PROGRESS, CapsuleTint.of(null, isCharging = false, content(progress = 50)))
         assertEquals(null, CapsuleTint.of("STANDARD", isCharging = false, content()))
     }
+
+    @Test
+    fun onlyChangesTwoIconsCanTellAreEvents() {
+        assertEquals(CapsuleEvent.ON, CapsuleEvent.of(CapsuleEvent.TYPE_ON, isCharging = false))
+        assertEquals(CapsuleEvent.OFF, CapsuleEvent.of(CapsuleEvent.TYPE_OFF, isCharging = false))
+        assertEquals(CapsuleEvent.CHARGING, CapsuleEvent.of(null, isCharging = true))
+        listOf(null, "MESSAGE").forEach { assertEquals(null, CapsuleEvent.of(it, isCharging = false)) }
+    }
+
+    @Test
+    fun aStyleSavedBeforeTheNewOptionsLooksTheSame() {
+        val old = CapsuleStyle.decode("""{"cover":"CIRCLE","spins":true}""")
+        assertEquals(CapsuleStyle(cover = CapsuleStyle.CoverShape.CIRCLE, spins = true), old)
+        assertTrue(!old.wavy && !old.eventIcons && old.halo == CapsuleStyle.Halo.OFF && old.accentFrom == CapsuleStyle.AccentFrom.CONTENT)
+        assertEquals(CapsuleStyle.HALO.last, CapsuleStyle.decode("""{"haloStrength":900}""").haloStrength)
+    }
 }

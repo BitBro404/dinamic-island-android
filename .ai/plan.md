@@ -381,3 +381,97 @@ Que la cápsula propia tenga el color, el movimiento y el reproductor de dynamic
 - Hay más dibujo con la tarjeta abierta; la posición se actualiza una vez por segundo y solo con ella abierta.
 
 Estado de la octava versión (2026-12-30): 49 a 53 hechas, a falta de que el usuario las valide. `NowPlaying` guarda el color vivo de la carátula y la duración; `Ink.accent` lo aclara u oscurece hasta un contraste de 3; `capsuleGlow` solo actúa con fondo negro y sin color propio por tipo. La posición se lee una vez por segundo con la tarjeta abierta. En el teléfono, con un reproductor simulado: arrastre, pausa, cierre al deslizar, carátula gris y canción sin duración. Consumo: 680 ms de CPU y 100 fotogramas en 15 s con música (antes 1270 y 170); 0 y 0 en reposo. **Siguiente paso: validación del usuario con música real.**
+
+## Novena versión: avisos a gusto del usuario, abiertos y cerrados (aprobada)
+
+### Objetivo
+Que el usuario decida cómo se ve cada aviso en la cápsula propia, cerrado y abierto, con vista previa. Los avisos del panel de Android quedan fuera: los dibuja HyperOS.
+
+### Hechos
+- `CapsuleStyle` ya guarda la apariencia en un solo ajuste (JSON) y rellena con valores por defecto lo que falta. Los controles nuevos caben ahí, sin cambio de esquema.
+- Los tamaños, líneas, botones e intensidad de la luz de `IslandViews` son hoy constantes.
+- dynamicSpot, según sus notas de versión: color por app, color automático según la app y estilo de icono.
+
+### Tareas
+- [~] 54. Modelo: campos nuevos en `CapsuleStyle` con límites, y app de origen en `CapsuleIsland`. Pruebas: un estilo guardado antes conserva sus valores; altura de la tarjeta con cada tamaño y número de líneas; orden de prioridad de los colores.
+- [~] 55. Aviso cerrado: tamaño del texto e icono; forma del icono (original, redondeada, círculo); mostrar icono y texto, solo icono o solo texto; texto largo cortado o desplazado una vez (54)
+- [~] 56. Aviso abierto: tamaño del texto; líneas del mensaje (1 a 6); tamaño de la foto; icono de la app sobre la foto; nombre de la app y hora; intensidad de la luz (0 a 60 %); botones rellenos, suaves o con borde; segundos que permanece abierto (54)
+- [~] 57. Color de los avisos: el del aviso, el del icono de la app o uno elegido por app. Prioridad: por app, por tipo, automático (54)
+- [~] 58. Ajustes: tarjeta "Avisos" con pestañas Cerrado y Abierto, y vista previa de un mensaje de ejemplo con el mismo código que la cápsula. Textos en español e inglés. Comprobar que la copia de seguridad incluye `capsule_style` (55-57)
+- [~] 59. Suite completa, prueba en el teléfono con avisos simulados, consumo en reposo, versión normal (58)
+
+### Aceptación
+- Sin tocar nada, los avisos se ven igual que ahora.
+- Con el texto más grande y seis líneas, nada se corta ni sale de la pantalla.
+- El texto se lee con cualquier color elegido.
+- En reposo, 0 fotogramas: el texto desplazado se detiene tras una pasada.
+
+### Exclusiones
+- Avisos del panel de Android y de la pantalla de bloqueo: los dibuja HyperOS.
+- Estilos listos para elegir, tipografías propias y estilo distinto completo por app: solo si el usuario los pide.
+
+### Riesgos
+- Las pruebas simuladas no deben tocar avisos reales: usar solo identificadores propios y no simular el gesto de borrar.
+
+Estado de la novena versión (2026-12-30): 54 a 59 hechas, a falta de que el usuario las valide. `NoticeStyle` va dentro de `CapsuleStyle`; `islandCardHeight` mide los textos; `CapsuleApp` sale de la clave del aviso original. La copia de seguridad guarda todos los ajustes, incluido `capsule_style`. 835 pruebas. Visto en el teléfono con mensajes simulados: seis líneas, solo imagen, solo texto, color por app y la pestaña Cerrado de los ajustes. Sin ver: botones, pestaña Abierto y selector de apps. Sin medir: consumo en reposo.
+
+## Décima versión: la personalización de Material Capsule (aprobada)
+
+### Objetivo
+Igualar la personalización visual que muestra la ficha de Google Play de Material Capsule. Código, iconos y textos propios.
+
+### Hechos (ficha y capturas, 2026-12-30)
+- Ya lo tenemos: tamaño, posición, opacidad, borde, esquinas, colores por tipo, Material You como fondo, formas y giro de la carátula, icono de la app sobre la foto, botones de los avisos, gestos y copia de seguridad.
+- Falta: formas onduladas en iconos y botones, barra de progreso ondulada, paletas para los acentos, halo de luz alrededor de la cápsula cerrada, aviso cerrado con icono de la app y foto, botones pequeños a la derecha, eventos con dos iconos y ajustes agrupados en secciones.
+- `MaterialShapes` y `LinearWavyProgressIndicator` ya vienen en la versión de Material 3 del proyecto: sin dependencias nuevas.
+
+### Tareas
+- [~] 60. Formas: añadir flor, galleta, trébol y gota a la carátula, la foto del aviso, el botón de reproducir y los iconos de acceso.
+- [~] 61. Barra ondulada o recta en música y descargas; solo se mueve con la tarjeta abierta.
+- [~] 62. Paleta de acentos: del contenido, Material You o un color propio, para barras, botones y progreso.
+- [~] 63. Halo alrededor de la cápsula cerrada al llegar un aviso: apagado, breve o fijo, con su intensidad.
+- [~] 64. Avisos: cerrado con icono de la app a la izquierda y foto a la derecha; abierto con nombre en color y botones compactos a la derecha o anchos.
+- [~] 65. Eventos (carga, wifi, Bluetooth, sonido): dos iconos de color a los lados de la cámara, sin texto (60)
+- [~] 66. Ajustes en pantalla propia, con secciones Cápsula, Avisos, Música y Eventos, y vista previa fija arriba (60-65)
+- [~] 67. Suite completa, prueba en el teléfono, consumo y versión normal (66)
+
+### Aceptación
+- Los valores por defecto conservan el aspecto actual.
+- En reposo, 0 fotogramas; el halo fijo no se anima.
+
+### Exclusiones
+- Tarjetas nuevas (accesos directos, códigos de barras, widgets, notas, buscador, velocidad de red): son funciones, no aspecto. Tarea 46.
+
+Estado de la décima versión (2026-12-30): 60 a 67 hechas, a falta de que el usuario las valide. `CapsuleLookScreen` sustituye a `CapsuleStyleCard` y `NoticeStyleCard`; se abre desde la tarjeta de gestos. `CapsuleEvent` viaja en `hyper_island_type`. De paso: el segundo interruptor seguido (wifi, sonido...) iba a HyperOS en vez de a la cápsula.
+
+## Undécima versión: temas y tarjetas propias (aprobada)
+
+### Objetivo
+Cambiar todo el aspecto con un toque y abrir desde la cápsula tarjetas útiles que el usuario arma con sus piezas.
+
+### Hechos
+- Un tema es un `CapsuleStyle` con nombre: no hace falta código de dibujo nuevo.
+- El panel (`PanelActivity`) ya tiene linterna, brillo, volumen, temporizadores, apps elegidas, batería de Bluetooth y memoria. Son funciones privadas: se comparten, no se copian.
+- `IslandAction` ya permite asignar cualquier gesto a una acción nueva.
+
+### Tareas
+- [~] 68. Temas incluidos: iPhone, Expresivo, Neón, Cristal, Retro y Pastel. Prueba: todos se pueden leer y sobreviven al guardado.
+- [~] 69. Temas propios: guardar el aspecto actual con nombre, aplicar, renombrar y borrar. Aplicar uno conserva los colores por app. Sección Temas al principio de la pantalla de aspecto, con miniatura real de cada uno (68)
+- [~] 70. Modelo de tarjeta: nombre, color, y de una a cuatro piezas ordenadas; hasta cinco tarjetas en un solo ajuste (JSON). Pruebas de guardado y límites.
+- [~] 71. Piezas: apps, linterna con temporizadores, brillo, volumen, clima, batería y memoria, y nota rápida. Comparten código con el panel (70)
+- [~] 72. Abrir en la cápsula: acción "Mis tarjetas" para cualquier gesto; deslizar a los lados cambia de tarjeta, hacia arriba cierra. Un aviso nuevo pasa delante (71)
+- [~] 73. Editor: sección Tarjetas con vista previa, añadir, ordenar y quitar piezas (72)
+- [~] 74. Suite completa, prueba en el teléfono, consumo en reposo y versión normal (69, 73)
+
+### Aceptación
+- Aplicar un tema es un toque y se puede volver al aspecto anterior.
+- Sin tarjetas creadas, nada cambia.
+- En reposo, 0 fotogramas: las piezas solo leen datos con la tarjeta abierta.
+
+### Exclusiones
+- Contactos favoritos (permiso nuevo), velocidad de red (lectura continua), códigos de barras y widgets de otras apps: solo si el usuario los pide.
+
+### Riesgos
+- La nota se escribe en la app: el teclado no funciona bien sobre una ventana de accesibilidad.
+
+Estado de la undécima versión (2026-12-30): 68 a 74 hechas, a falta de que el usuario las valide. Los temas incluidos conservan tamaño y posición, además de los colores por app. Ajustes nuevos: `capsule_themes` y `capsule_cards`. La nota se escribe en `NoteActivity`. Suite: 842 pruebas, 0 fallos.

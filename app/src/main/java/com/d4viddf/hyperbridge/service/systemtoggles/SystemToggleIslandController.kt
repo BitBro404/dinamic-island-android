@@ -26,6 +26,8 @@ import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.data.theme.ThemeRepository
 import com.d4viddf.hyperbridge.service.BridgeNotificationChannels
+import com.d4viddf.hyperbridge.service.capsule.CapsuleEvent
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import com.d4viddf.hyperbridge.service.translators.SystemToggleTranslator
 import com.d4viddf.hyperbridge.util.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
@@ -242,7 +244,9 @@ class SystemToggleIslandController(
             .addExtras(data.resources)
             .build()
         notification.extras.putString("miui.focus.param", data.jsonParam)
-        if (shownEvent != null) NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        val isOff = event.value == ToggleValue.OFF || event.value == ToggleValue.SILENT
+        notification.extras.putString(CapsuleIslands.EXTRA_TYPE, if (isOff) CapsuleEvent.TYPE_OFF else CapsuleEvent.TYPE_ON)
+        if (shownEvent != null) ShizukuManager.notifyPlain(context, NOTIFICATION_ID, notification)
         else ShizukuManager.notifyInPlace(context, NOTIFICATION_ID, notification)
         shownEvent = event
         setReportedActive(true)

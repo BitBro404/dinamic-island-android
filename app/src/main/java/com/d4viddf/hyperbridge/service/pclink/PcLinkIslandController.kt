@@ -18,7 +18,7 @@ class PcLinkIslandController(
     scope: CoroutineScope,
     onIslandActiveChanged: (Boolean) -> Unit
 ) {
-    private val island = BriefIsland(context, scope, BUSINESS, onIslandActiveChanged)
+    private val island = BriefIsland(context, scope, BUSINESS, onActiveChanged = onIslandActiveChanged)
     private val announcements = PcLinkAnnouncements()
     private var pending = emptySet<String>()
 

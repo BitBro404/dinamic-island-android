@@ -7,6 +7,7 @@ data class IslandAction(val kind: Kind, val app: String? = null) {
     /** [needsCapsule]: it acts on what the capsule of the app shows. */
     enum class Kind(val labelRes: Int, val needsCapsule: Boolean = false) {
         OPEN_CARD(R.string.island_action_card, needsCapsule = true),
+        OWN_CARDS(R.string.island_action_own_cards, needsCapsule = true),
         OPEN_SOURCE(R.string.island_action_source, needsCapsule = true),
         DELETE(R.string.island_action_delete, needsCapsule = true),
         HIDE(R.string.island_action_hide, needsCapsule = true),

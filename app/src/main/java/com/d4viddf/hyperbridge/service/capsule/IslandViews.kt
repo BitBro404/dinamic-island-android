@@ -4,26 +4,37 @@ import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
+import android.graphics.Bitmap
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,15 +43,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -52,58 +71,150 @@ private const val MAX_ACTIONS = 3
 private val CAMERA = 30.dp
 
 /** The color the island brings, if any. */
-internal val IslandContent.ownColor: Color? get() = color?.let { safeParseColorFallback(it, Color.Black) }?.takeIf { it != Color.Black }
+private val IslandContent.ownColor: Color? get() = color?.let { safeParseColorFallback(it, Color.Black) }?.takeIf { it != Color.Black }
+
+@Composable
+internal fun CapsuleIsland.accent(style: CapsuleStyle): Color? {
+    val own = style.notices.accent(app?.packageName, content.ownColor, app?.color)
+    return if (app?.packageName in style.notices.appColors) own else style.accentOr(own)
+}
+
+internal fun CapsuleIsland.showsPhoto(notices: NoticeStyle): Boolean = notices.closedShows == NoticeStyle.Shows.PHOTO && app?.icon != null
+
+internal fun CapsuleIsland.showsEvent(style: CapsuleStyle): Boolean = style.eventIcons && event != null
+
+/** The color of an app goes before the one of the kind of notice. */
+internal fun CapsuleIsland.shownTint(notices: NoticeStyle): CapsuleTint? = tint.takeIf { app?.packageName !in notices.appColors }
 
 /** Readable on the capsule. */
 @Composable
-private fun IslandContent.accent(): Color = LocalInk.current.accent(ownColor ?: Color(0xFF0A84FF))
+private fun CapsuleIsland.readableAccent(): Color = LocalInk.current.accent(accent(LocalCapsuleStyle.current) ?: Color(0xFF0A84FF))
 
-internal fun islandCardHeight(island: CapsuleIsland): Dp =
-    112.dp + (if (island.content.progress != null) 20.dp else 0.dp) + (if (island.actions.isNotEmpty()) 56.dp else 0.dp)
+private fun titleStyle(notices: NoticeStyle) = TextStyle(fontSize = 16.sp * notices.openText / 100, fontWeight = FontWeight.SemiBold)
+private fun detailStyle(notices: NoticeStyle) = TextStyle(fontSize = 14.sp * notices.openText / 100)
+private val CLOCK = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+private val HEADER = TextStyle(fontSize = 12.sp)
+private val CARD_GAP = 14.dp
+private val CARD_SIDE = 20.dp
+private val CARD_TOP = 26.dp
+private val CARD_BOTTOM = 14.dp
+
+private fun IslandContent.cardTitle() = title ?: leftText ?: rightText
+
+/** Measures the texts, so a long message gets its lines and a short one leaves no hole. */
+@Composable
+internal fun islandCardHeight(island: CapsuleIsland, notices: NoticeStyle, width: Dp): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val base = LocalTextStyle.current
+    val content = island.content
+    val body = remember(content, notices, width, density, base) {
+        with(density) {
+            fun height(text: String?, style: TextStyle, lines: Int, room: Int) = if (text == null) 0
+                else measurer.measure(text, base.merge(style), TextOverflow.Ellipsis, maxLines = lines, constraints = Constraints(maxWidth = room)).size.height
+            val picture = 52.dp * notices.openIcon / 100
+            val clock = if (content.clock == null) 0.dp else measurer.measure("00:00:00", base.merge(CLOCK)).size.width.toDp() + CARD_GAP
+            val room = (width - CARD_SIDE * 2 - picture - CARD_GAP - clock).roundToPx().coerceAtLeast(0)
+            val title = content.cardTitle()
+            val texts = height(title, titleStyle(notices), 1, room) +
+                height(content.detail?.takeIf { it != title }, detailStyle(notices), notices.lines, room) +
+                (if (notices.header && island.app != null) height(island.app.label, HEADER, 1, room) else 0)
+            // One pixel short, from rounding, and the last line is not drawn.
+            maxOf(picture, texts.toDp() + 2.dp)
+        }
+    }
+    return cardHeight(body, content.progress != null, island.actions.isNotEmpty())
+}
+
+internal fun cardHeight(body: Dp, hasProgress: Boolean, hasActions: Boolean): Dp =
+    maxOf(112.dp, CARD_TOP + body + CARD_BOTTOM) + (if (hasProgress) 20.dp else 0.dp) + (if (hasActions) 56.dp else 0.dp)
 
 /** Icon at the left of the camera, and at the right whatever says the most. */
 @Composable
 internal fun IslandRest(island: CapsuleIsland, height: Dp) {
+    if (island.showsEvent(LocalCapsuleStyle.current)) {
+        EventRest(island, height)
+        return
+    }
     val content = island.content
-    val size = with(LocalDensity.current) { (height * 0.38f).toSp() }
+    val notices = LocalCapsuleStyle.current.notices
+    val size = with(LocalDensity.current) { (height * 0.38f * notices.closedText / 100).toSp() }
+    val picture = height * 0.62f * notices.closedIcon / 100
+    val shape = notices.icon.toShape(6.dp)
+    val isPhoto = island.showsPhoto(notices)
     val clock = clockText(content.clock)
+    val hasText = notices.closedShows != NoticeStyle.Shows.ICON && !isPhoto
+    // The clock and the progress are the point of their notices, so they always stay.
+    val hasPicture = notices.closedShows != NoticeStyle.Shows.TEXT
     val right = clock ?: content.rightText ?: content.leftText
     Row(
         Modifier.fillMaxWidth().height(height).padding(horizontal = height * 0.22f),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picture(island, content.leftPic ?: content.smallPic, height * 0.62f, corner = 6.dp)
-            content.leftText?.takeIf { it != right }?.let { RestText(it, size, TextAlign.Start) }
+            if (isPhoto) Picture(island.app?.icon, picture, shape)
+            else if (hasPicture) Picture(island.pictures[content.leftPic ?: content.smallPic], picture, shape)
+            content.leftText?.takeIf { hasText && it != right }?.let { RestText(it, size, TextAlign.Start, scrolls = notices.scrolls) }
         }
         Box(Modifier.width(CAMERA))
         Row(
             Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            right?.let { RestText(it, size, TextAlign.End, Modifier.weight(1f, fill = false)) }
-            if (content.progress != null && clock == null) Ring(content, height * 0.5f)
-            else if (right == null) Picture(island, content.rightPic, height * 0.62f, corner = 6.dp)
+            right?.takeIf { hasText || clock != null }?.let { RestText(it, size, TextAlign.End, Modifier.weight(1f, fill = false), notices.scrolls && clock == null) }
+            if (content.progress != null && clock == null) Ring(island, height * 0.5f)
+            else if (isPhoto && clock == null) Picture(island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic], picture, shape)
+            else if (right == null) Picture(island.pictures[content.rightPic], picture, shape)
         }
     }
 }
 
 @Composable
-private fun RestText(text: String, size: TextUnit, align: TextAlign, modifier: Modifier = Modifier) = Text(
-    text, modifier, color = LocalInk.current.main, fontSize = size, fontWeight = FontWeight.SemiBold,
+private fun RestText(text: String, size: TextUnit, align: TextAlign, modifier: Modifier = Modifier, scrolls: Boolean = false) = Text(
+    // Once: a text that never stops would keep the screen redrawing.
+    text, if (scrolls) modifier.basicMarquee(iterations = 1) else modifier, color = LocalInk.current.main, fontSize = size, fontWeight = FontWeight.SemiBold,
     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, textAlign = align
 )
 
 @Composable
 internal fun IslandBubble(island: CapsuleIsland, height: Dp) {
-    if (island.content.progress != null) Ring(island.content, height * 0.86f)
-    Picture(island, island.content.smallPic, height * 0.56f, corner = height)
+    if (island.content.progress != null) Ring(island, height * 0.86f)
+    Picture(island.pictures[island.content.smallPic], height * 0.56f, CircleShape)
+}
+
+/** What changed at the left of the camera, and how it is now at the right. */
+@Composable
+private fun EventRest(island: CapsuleIsland, height: Dp) = Rest(height) {
+    val content = island.content
+    Picture(island.pictures[content.leftPic ?: content.smallPic], height * 0.56f, RectangleShape)
+    val accent = island.readableAccent()
+    when {
+        island.event == CapsuleEvent.CHARGING -> Battery(content.progress ?: 0, accent, Modifier.size(height * 0.62f, height * 0.32f))
+        content.progress != null -> Ring(island, height * 0.5f)
+        else -> Icon(
+            if (island.event == CapsuleEvent.ON) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
+            contentDescription = null, Modifier.size(height * 0.56f), tint = accent
+        )
+    }
 }
 
 @Composable
-private fun Ring(content: IslandContent, size: Dp) = CircularProgressIndicator(
-    progress = { (content.progress ?: 0) / 100f },
-    modifier = Modifier.size(size), color = content.accent(), trackColor = LocalInk.current.tile, strokeWidth = 3.dp
+private fun Battery(percent: Int, color: Color, modifier: Modifier) {
+    val track = LocalInk.current.tile
+    Canvas(modifier) {
+        val body = Size(size.width * 0.9f, size.height)
+        val corner = CornerRadius(size.height * 0.3f)
+        drawRoundRect(track, size = body, cornerRadius = corner)
+        // Never thinner than its own corners.
+        drawRoundRect(color, size = Size((body.width * percent / 100f).coerceAtLeast(corner.x * 2), body.height), cornerRadius = corner)
+        drawRoundRect(track, Offset(size.width * 0.93f, size.height * 0.3f), Size(size.width * 0.07f, size.height * 0.4f), CornerRadius(size.width * 0.03f))
+    }
+}
+
+@Composable
+private fun Ring(island: CapsuleIsland, size: Dp) = CircularProgressIndicator(
+    progress = { (island.content.progress ?: 0) / 100f },
+    modifier = Modifier.size(size), color = island.readableAccent(), trackColor = LocalInk.current.tile, strokeWidth = 3.dp
 )
 
 @Composable
@@ -111,54 +222,75 @@ internal fun IslandCard(island: CapsuleIsland, modifier: Modifier, onCollapse: (
     val context = LocalContext.current
     val content = island.content
     val clock = clockText(content.clock)
+    val style = LocalCapsuleStyle.current
+    val notices = style.notices
+    val accent = island.readableAccent()
     Column(
         modifier
             .fillMaxWidth()
-            .height(islandCardHeight(island))
+            .fillMaxHeight()
             .clickable(enabled = island.notification.contentIntent != null) {
                 onCollapse()
                 openIsland(context, island, onOpened)
             }
-            .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 14.dp),
+            .padding(start = CARD_SIDE, end = CARD_SIDE, top = CARD_TOP, bottom = CARD_BOTTOM),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             Modifier.fillMaxWidth().weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(CARD_GAP), verticalAlignment = Alignment.CenterVertically
         ) {
-            Picture(island, content.cardPic ?: content.leftPic ?: content.smallPic, 52.dp, corner = 14.dp)
-            Column(Modifier.weight(1f)) {
-                val title = content.title ?: content.leftText ?: content.rightText
-                title?.let { Text(it, color = LocalInk.current.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                content.detail?.takeIf { it != title }?.let { Text(it, color = LocalInk.current.soft, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            val picture = 52.dp * notices.openIcon / 100
+            Box {
+                Picture(island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic], picture, notices.icon.toShape(14.dp))
+                island.app?.icon?.takeIf { notices.badge }?.let {
+                    val image = remember(it) { it.asImageBitmap() }
+                    Image(image, contentDescription = null, Modifier.align(Alignment.BottomEnd).offset(5.dp, 5.dp).size(22.dp).clip(CircleShape))
+                }
             }
-            clock?.let { Text(it, color = LocalInk.current.main, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            Column(Modifier.weight(1f)) {
+                val title = content.cardTitle()
+                island.app?.takeIf { notices.header }?.let {
+                    val time = remember(island.since) { DateFormat.getTimeFormat(context).format(island.notification.`when`) }
+                    Text("${it.label} · $time", color = LocalInk.current.soft, style = LocalTextStyle.current.merge(HEADER), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                title?.let { Text(it, color = if (notices.colorTitle) accent else LocalInk.current.main, style = LocalTextStyle.current.merge(titleStyle(notices)), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                content.detail?.takeIf { it != title }?.let {
+                    Text(it, color = LocalInk.current.soft, style = LocalTextStyle.current.merge(detailStyle(notices)), maxLines = notices.lines, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            clock?.let { Text(it, color = LocalInk.current.main, style = LocalTextStyle.current.merge(CLOCK), maxLines = 1) }
         }
         content.progress?.let { progress ->
             val shown by animateFloatAsState(progress / 100f, label = "progress")
-            LinearProgressIndicator(
-                progress = { shown }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(8.dp),
-                color = content.accent(), trackColor = LocalInk.current.tile, gapSize = 0.dp, drawStopIndicator = {}
-            )
+            ProgressLine(shown, accent, isMoving = true, Modifier.fillMaxWidth().padding(top = 8.dp), thickness = 8.dp)
         }
         if (island.actions.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 island.actions.take(MAX_ACTIONS).forEachIndexed { index, action ->
                     val presses = remember { MutableInteractionSource() }
                     // The icons of a call bring their own colors.
-                    val fill = if (index == 0 && action.icon == null) content.accent() else null
+                    val isMain = index == 0 && action.icon == null
+                    val fill = accent.takeIf { action.icon == null && (notices.buttons == NoticeStyle.Buttons.ALL || isMain && notices.buttons == NoticeStyle.Buttons.FILLED) }
+                    val isOutline = notices.buttons == NoticeStyle.Buttons.OUTLINE && action.icon == null
+                    val look = if (isOutline) Modifier.border(1.5.dp, if (isMain) accent else LocalInk.current.soft, CircleShape)
+                        else Modifier.background(fill ?: LocalInk.current.tile)
+                    val isCompact = notices.compactButtons
                     Box(
-                        Modifier
-                            .weight(1f)
-                            .shrinkWhenPressed(presses)
-                            .height(48.dp)
-                            .clip(CircleShape)
-                            .background(fill ?: LocalInk.current.tile)
-                            .clickable(presses, LocalIndication.current, role = Role.Button) {
+                        // A small button still takes touches on its whole height.
+                        (if (isCompact) Modifier else Modifier.weight(1f))
+                            .clickable(presses, indication = null, role = Role.Button) {
                                 onCollapse()
                                 send(context, action.action.actionIntent)
                             }
-                            .padding(horizontal = 10.dp),
+                            .padding(vertical = if (isCompact) 5.dp else 0.dp)
+                            .shrinkWhenPressed(presses)
+                            .height(if (isCompact) 38.dp else 48.dp)
+                            .then(if (isCompact) Modifier else Modifier.fillMaxWidth())
+                            .clip(CircleShape)
+                            .then(look)
+                            .indication(presses, LocalIndication.current)
+                            .padding(horizontal = if (isCompact) 14.dp else 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         if (action.icon != null) {
@@ -174,10 +306,10 @@ internal fun IslandCard(island: CapsuleIsland, modifier: Modifier, onCollapse: (
 }
 
 @Composable
-private fun Picture(island: CapsuleIsland, key: String?, size: Dp, corner: Dp) {
-    val bitmap = island.pictures[key] ?: return
+private fun Picture(bitmap: Bitmap?, size: Dp, shape: Shape) {
+    if (bitmap == null) return
     val image = remember(bitmap) { bitmap.asImageBitmap() }
-    Image(image, contentDescription = null, Modifier.size(size).clip(RoundedCornerShape(corner)), contentScale = ContentScale.Fit)
+    Image(image, contentDescription = null, Modifier.size(size).clip(shape), contentScale = ContentScale.Fit)
 }
 
 /** Wakes up once per second, only while there is a clock. */

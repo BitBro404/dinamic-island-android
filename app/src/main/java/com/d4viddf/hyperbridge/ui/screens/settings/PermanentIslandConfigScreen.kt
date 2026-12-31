@@ -29,8 +29,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +67,12 @@ fun PermanentIslandConfigScreen(
     }
     val approximateLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) backgroundLocation.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    }
+
+    var isLookOpen by rememberSaveable { mutableStateOf(false) }
+    if (isLookOpen) {
+        CapsuleLookScreen(onBack = { isLookOpen = false })
+        return
     }
 
     val showBluetooth by prefs.bluetoothIslandFlow.collectAsState(initial = false)
@@ -113,6 +121,7 @@ fun PermanentIslandConfigScreen(
                 prefs.setPermanentIslandOnLockscreen(show)
             }
         },
+        onOpenLook = { isLookOpen = true },
         onBack = onBack
     )
 }
@@ -132,6 +141,7 @@ fun PermanentIslandConfigContent(
     onWidthChange: (Int) -> Unit,
     onHideInLandscapeChange: (Boolean) -> Unit,
     onShowOnLockscreenChange: (Boolean) -> Unit,
+    onOpenLook: () -> Unit,
     onBack: () -> Unit
 ) {
     var sliderValue by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -303,8 +313,7 @@ fun PermanentIslandConfigContent(
                 }
             }
             Spacer(Modifier.height(24.dp))
-            IslandGesturesCard()
-            CapsuleStyleCard()
+            IslandGesturesCard(onOpenLook)
             Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.permanent_island_screen_desc),
@@ -332,6 +341,7 @@ fun PermanentIslandConfigScreenPreview() {
             onWidthChange = {},
             onHideInLandscapeChange = {},
             onShowOnLockscreenChange = {},
+            onOpenLook = {},
             onBack = {}
         )
     }

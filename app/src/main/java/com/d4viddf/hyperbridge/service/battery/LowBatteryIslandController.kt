@@ -16,7 +16,7 @@ class LowBatteryIslandController(
     scope: CoroutineScope,
     onIslandActiveChanged: (Boolean) -> Unit
 ) {
-    private val island = BriefIsland(context, scope, BUSINESS, onIslandActiveChanged)
+    private val island = BriefIsland(context, scope, BUSINESS, onActiveChanged = onIslandActiveChanged)
     private val alerts = LowBatteryAlerts()
     private var level = 0
     private var pending = false

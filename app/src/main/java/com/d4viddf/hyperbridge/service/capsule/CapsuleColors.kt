@@ -1,13 +1,22 @@
 package com.d4viddf.hyperbridge.service.capsule
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.get
 import androidx.core.graphics.scale
@@ -67,9 +76,12 @@ internal fun capsuleColor(style: CapsuleStyle, tint: CapsuleTint?, cover: Bitmap
 }
 
 /** The light at the bottom of an open card. Only on the black background: a color the user chose stays as it is. */
-internal fun capsuleGlow(style: CapsuleStyle, tint: CapsuleTint?, accent: Color?): Color =
-    if (accent == null || style.background != CapsuleStyle.Background.BLACK || style.tints[tint?.name] != null) Color.Transparent
-    else accent.copy(alpha = GLOW * style.opacity / 100f)
+internal fun capsuleGlow(style: CapsuleStyle, tint: CapsuleTint?, accent: Color?, percent: Int = NoticeStyle().glow): Color {
+    if (accent == null || percent == 0 || style.background != CapsuleStyle.Background.BLACK || style.tints[tint?.name] != null) return Color.Transparent
+    // White text goes over all of it, so a light color gets less.
+    val alpha = (percent downTo 0).first { accent.copy(alpha = it / 100f).compositeOver(Color.Black).luminance() <= MAX_GLOW } / 100f
+    return accent.copy(alpha = alpha * style.opacity / 100f)
+}
 
 /** The liveliest color of the cover. Null when it has none. */
 internal fun vividColor(cover: Bitmap): Color? = runCatching {
@@ -88,6 +100,28 @@ private fun darkAverage(cover: Bitmap): Color? = runCatching {
     Color(ColorUtils.HSLToColor(hsl))
 }.getOrNull()
 
-private const val GLOW = 0.35f
+/** The luminance where the soft text still has a contrast of 4.5. */
+private const val MAX_GLOW = 0.105f
 private const val SAMPLE_PX = 12
 private const val MAX_LIGHTNESS = 0.24f
+
+/** The color for bars, buttons and progress. [content] is the one of the song or the notice. */
+@Composable
+internal fun CapsuleStyle.accentOr(content: Color?): Color? = when (accentFrom) {
+    CapsuleStyle.AccentFrom.CONTENT -> content
+    CapsuleStyle.AccentFrom.DYNAMIC -> Color(LocalContext.current.getColor(android.R.color.system_accent1_300))
+    CapsuleStyle.AccentFrom.CUSTOM -> safeParseColorFallback(accentColor, Color.White)
+}
+
+/** [rounded] is the corner of the rounded one. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun CapsuleStyle.CoverShape.toShape(rounded: Dp): Shape = when (this) {
+    CapsuleStyle.CoverShape.ROUNDED -> RoundedCornerShape(rounded)
+    CapsuleStyle.CoverShape.SQUARE -> RectangleShape
+    CapsuleStyle.CoverShape.CIRCLE -> CircleShape
+    CapsuleStyle.CoverShape.FLOWER -> MaterialShapes.Flower.toShape()
+    CapsuleStyle.CoverShape.COOKIE -> MaterialShapes.Cookie9Sided.toShape()
+    CapsuleStyle.CoverShape.CLOVER -> MaterialShapes.Clover4Leaf.toShape()
+    CapsuleStyle.CoverShape.DROP -> RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomStartPercent = 50, bottomEndPercent = 10)
+}

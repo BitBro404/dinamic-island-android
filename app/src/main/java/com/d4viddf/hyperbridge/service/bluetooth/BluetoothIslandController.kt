@@ -15,6 +15,7 @@ import android.util.Log
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.service.BriefIsland
+import com.d4viddf.hyperbridge.service.capsule.CapsuleEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,7 +30,7 @@ class BluetoothIslandController(
     private val preferences: AppPreferences,
     onIslandActiveChanged: (Boolean) -> Unit
 ) {
-    private val island = BriefIsland(context, scope, BUSINESS) { active ->
+    private val island = BriefIsland(context, scope, BUSINESS, CapsuleEvent.TYPE_ON) { active ->
         if (!active) shownAddress = null
         onIslandActiveChanged(active)
     }

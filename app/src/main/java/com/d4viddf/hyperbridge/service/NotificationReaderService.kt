@@ -146,7 +146,7 @@ class NotificationReaderService : NotificationListenerService() {
     }
 
     private val TAG = "HyperBridgeDebug"
-    private val EXTRA_ORIGINAL_KEY = "hyper_original_key"
+    private val EXTRA_ORIGINAL_KEY = CapsuleIslands.EXTRA_SOURCE_KEY
     private val REST_OVER_BUSINESS = "hyperbridge_rest_over"
 
     // --- CHANNELS ---

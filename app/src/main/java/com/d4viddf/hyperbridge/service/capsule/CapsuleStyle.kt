@@ -26,7 +26,20 @@ data class CapsuleStyle(
     val cover: CoverShape = CoverShape.ROUNDED,
     val spins: Boolean = false,
     /** Percent of the normal speed of the animations. */
-    val speed: Int = 100
+    val speed: Int = 100,
+    /** Of the button that plays and pauses. */
+    val playShape: CoverShape = CoverShape.CIRCLE,
+    /** Of the music and the progress. It only moves in an open card. */
+    val wavy: Boolean = false,
+    /** Of the bars, the buttons and the progress. */
+    val accentFrom: AccentFrom = AccentFrom.CONTENT,
+    val accentColor: String = "#FF0A84FF",
+    val halo: Halo = Halo.OFF,
+    /** Percent. */
+    val haloStrength: Int = 60,
+    /** Charging, Wi-Fi and the like as two icons instead of a text. */
+    val eventIcons: Boolean = false,
+    val notices: NoticeStyle = NoticeStyle()
 ) {
     enum class Background(val labelRes: Int) {
         BLACK(R.string.capsule_color_black),
@@ -38,7 +51,27 @@ data class CapsuleStyle(
     enum class CoverShape(val labelRes: Int) {
         ROUNDED(R.string.capsule_cover_rounded),
         SQUARE(R.string.capsule_cover_square),
-        CIRCLE(R.string.capsule_cover_circle)
+        CIRCLE(R.string.capsule_cover_circle),
+        FLOWER(R.string.capsule_cover_flower),
+        COOKIE(R.string.capsule_cover_cookie),
+        CLOVER(R.string.capsule_cover_clover),
+        DROP(R.string.capsule_cover_drop);
+
+        /** The others look broken while they turn. */
+        val canSpin: Boolean get() = this == CIRCLE || this == FLOWER || this == COOKIE || this == CLOVER
+    }
+
+    enum class AccentFrom(val labelRes: Int) {
+        CONTENT(R.string.capsule_accent_content),
+        DYNAMIC(R.string.capsule_color_dynamic),
+        CUSTOM(R.string.capsule_color_custom)
+    }
+
+    /** The light around the closed capsule when a notice arrives. */
+    enum class Halo(val labelRes: Int) {
+        OFF(R.string.capsule_halo_off),
+        BRIEF(R.string.capsule_halo_brief),
+        STEADY(R.string.capsule_halo_steady)
     }
 
     /** Part of the screen width. An island with a text next to the camera needs more. */
@@ -52,10 +85,10 @@ data class CapsuleStyle(
 
     fun encode(): String = json.encodeToString(this)
 
-    private fun inRange() = copy(
+    internal fun inRange() = copy(
         width = width.coerceIn(WIDTH), height = height.coerceIn(HEIGHT), offsetX = offsetX.coerceIn(OFFSET_X),
         offsetY = offsetY.coerceIn(OFFSET_Y), corners = corners.coerceIn(CORNERS), border = border.coerceIn(BORDER),
-        opacity = opacity.coerceIn(OPACITY), speed = speed.coerceIn(SPEED)
+        opacity = opacity.coerceIn(OPACITY), speed = speed.coerceIn(SPEED), haloStrength = haloStrength.coerceIn(HALO), notices = notices.inRange()
     )
 
     companion object {
@@ -68,11 +101,12 @@ data class CapsuleStyle(
         /** Lower than this, the text cannot be read over the status bar. */
         val OPACITY = 40..100
         val SPEED = 50..200
+        val HALO = 20..100
 
         /** One pixel more than the empty island of HyperOS at each side, or its outline shows. */
         private const val COVERING_HEIGHT = 0.892f
         private const val CAMERA_RISE = 0.023f
-        private val json = Json {
+        internal val json = Json {
             ignoreUnknownKeys = true
             coerceInputValues = true
         }
@@ -100,6 +134,23 @@ enum class CapsuleTint(val labelRes: Int) {
             type == "CALL" -> CALL
             type == "TIMER" -> TIMER
             type == "DOWNLOAD" || type == "PROGRESS" || content.progress != null -> PROGRESS
+            else -> null
+        }
+    }
+}
+
+/** A change of the system that two icons can tell. */
+enum class CapsuleEvent {
+    ON, OFF, CHARGING;
+
+    companion object {
+        const val TYPE_ON = "EVENT_ON"
+        const val TYPE_OFF = "EVENT_OFF"
+
+        fun of(type: String?, isCharging: Boolean): CapsuleEvent? = when {
+            isCharging -> CHARGING
+            type == TYPE_ON -> ON
+            type == TYPE_OFF -> OFF
             else -> null
         }
     }

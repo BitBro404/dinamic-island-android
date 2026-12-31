@@ -31,6 +31,8 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
+import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.service.NotificationReaderService
 import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
@@ -108,6 +110,7 @@ class IslandGestureService : AccessibilityService() {
                 updatePlace()
             }
         }
+        scope.launch { preferences.ownCardsFlow.collect { capsule.cards = it } }
         scope.launch { preferences.islandTapsFlow.collect { tapsEnabled = it } }
         IslandTrigger.entries.forEach { trigger ->
             scope.launch { preferences.gestureFlow(trigger).collect { actions[trigger] = it } }
@@ -344,6 +347,7 @@ class IslandGestureService : AccessibilityService() {
         when (action.kind) {
             // Weather has no card, so the tap opens the shade, as on the resting pill.
             IslandAction.Kind.OPEN_CARD -> if (!capsule.expand()) openShade(isLeft(x))
+            IslandAction.Kind.OWN_CARDS -> if (!capsule.openOwnCards()) Toast.makeText(this, R.string.own_cards_none, Toast.LENGTH_LONG).show()
             IslandAction.Kind.OPEN_SOURCE -> capsule.openSource()
             IslandAction.Kind.DELETE -> capsule.dismissFront(delete = true)
             IslandAction.Kind.HIDE -> capsule.dismissFront(delete = false)

@@ -16,7 +16,7 @@ class RainIslandController(
     private val scope: CoroutineScope,
     onIslandActiveChanged: (Boolean) -> Unit
 ) {
-    private val island = BriefIsland(context, scope, BUSINESS, onIslandActiveChanged)
+    private val island = BriefIsland(context, scope, BUSINESS, onActiveChanged = onIslandActiveChanged)
     private val alerts = RainAlerts()
     private var job: Job? = null
 

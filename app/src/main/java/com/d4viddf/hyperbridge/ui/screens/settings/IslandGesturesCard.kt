@@ -47,7 +47,7 @@ import com.d4viddf.hyperbridge.ui.panel.AppPicker
 import kotlinx.coroutines.launch
 
 @Composable
-fun IslandGesturesCard() {
+fun IslandGesturesCard(onOpenLook: () -> Unit) {
     val context = LocalContext.current
     val preferences = remember { AppPreferences(context) }
     val scope = rememberCoroutineScope()
@@ -76,6 +76,7 @@ fun IslandGesturesCard() {
                 }
             }
             SwitchRow(R.string.capsule_title, R.string.capsule_desc, ownCapsule, isEnabled) { scope.launch { preferences.setOwnCapsule(it) } }
+            if (ownCapsule) Button(onClick = onOpenLook, Modifier.fillMaxWidth()) { Text(stringResource(R.string.look_open)) }
             SwitchRow(R.string.island_taps_title, R.string.island_taps_desc, taps) { scope.launch { preferences.setIslandTaps(it) } }
             IslandTrigger.entries.filter { (taps || !it.isTap) && (ownCapsule || !it.needsCapsule) }.forEach { trigger ->
                 key(trigger) {

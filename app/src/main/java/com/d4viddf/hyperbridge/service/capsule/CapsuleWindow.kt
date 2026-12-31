@@ -38,6 +38,10 @@ class CapsuleWindow(
     private lateinit var params: WindowManager.LayoutParams
 
     var style by mutableStateOf(CapsuleStyle())
+    var cards by mutableStateOf(emptyList<OwnCard>())
+    /** The card of the user that is open. */
+    private var ownCard by mutableStateOf<Int?>(null)
+    private var lastOwnCard = 0
     private var isExpanded by mutableStateOf(false)
     /** The card opened by itself and closes by itself, so touches elsewhere leave it alone. */
     private var isAnnouncing = false
@@ -92,6 +96,9 @@ class CapsuleWindow(
                 Capsule(
                     nowPlaying = nowPlaying,
                     style = style,
+                    cards = cards,
+                    ownCard = ownCard,
+                    onOwnCard = ::showOwnCard,
                     barHeightPx = barHeight,
                     slotsOf = ::slots,
                     isExpanded = isExpanded,
@@ -131,12 +138,26 @@ class CapsuleWindow(
         return true
     }
 
+    /** The one the user saw last. @return false when there are none. */
+    fun openOwnCards(): Boolean {
+        if (view == null || cards.isEmpty()) return false
+        showOwnCard(lastOwnCard.coerceAtMost(cards.lastIndex))
+        isAnnouncing = false
+        isExpanded = true
+        return true
+    }
+
+    private fun showOwnCard(index: Int) {
+        lastOwnCard = index
+        ownCard = index
+    }
+
     /** @return true when [x], in pixels, is on the bubble: what it shows goes to the front. */
     fun tapBubble(x: Float): Boolean {
         val slots = slots()
         val bubble = CapsulePolicy.bubble(slots) ?: return false
         val metrics = context.resources.displayMetrics
-        val isWide = CapsuleIslands.state.value.islands.firstOrNull { it.id == slots.first().id }?.isWide == true
+        val isWide = CapsuleIslands.state.value.islands.firstOrNull { it.id == slots.first().id }?.isWide(style) == true
         val right = metrics.widthPixels * (1 + style.restWidth(isWide)) / 2 + style.offsetX * metrics.density
         if (x < right) return false
         choose(bubble)
@@ -175,6 +196,7 @@ class CapsuleWindow(
     }
 
     private fun collapse() {
+        ownCard = null
         isAnnouncing = false
         isExpanded = false
     }

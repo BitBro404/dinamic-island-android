@@ -1,8 +1,5 @@
 package com.d4viddf.hyperbridge.ui.panel
 
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
@@ -29,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -69,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -80,11 +79,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.service.NotificationReaderService
 import com.d4viddf.hyperbridge.service.bluetooth.BluetoothIslandController
 import com.d4viddf.hyperbridge.service.bluetooth.ConnectedBluetooth
+import com.d4viddf.hyperbridge.service.capsule.Ink
+import com.d4viddf.hyperbridge.service.capsule.LocalInk
 import com.d4viddf.hyperbridge.ui.theme.HyperBridgeTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -114,7 +118,7 @@ private fun Panel(onClosed: () -> Unit) = IslandSheet(onClosed) { close ->
     BluetoothRows()
     BrightnessRow()
     VolumeRow()
-    TimersRow(close)
+    TimersRow(onClose = close)
     AppsRow(close)
     MemoryText()
 }
@@ -173,7 +177,7 @@ private fun MusicButton(icon: ImageVector, label: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TimersRow(onClose: () -> Unit) {
+internal fun TimersRow(accent: Color = Orange, onClose: () -> Unit) {
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(5, 10, 30).forEach { minutes ->
@@ -181,7 +185,8 @@ private fun TimersRow(onClose: () -> Unit) {
             TextButton(
                 onClick = { if (startTimer(context, minutes)) onClose() },
                 modifier = Modifier.weight(1f).semantics { contentDescription = label },
-                colors = ButtonDefaults.textButtonColors(containerColor = Tile, contentColor = Orange)
+                colors = ButtonDefaults.textButtonColors(containerColor = LocalInk.current.tile, contentColor = accent),
+                contentPadding = PaddingValues(horizontal = 4.dp)
             ) { Text(stringResource(R.string.panel_timer_minutes, minutes), maxLines = 1) }
         }
     }
@@ -192,6 +197,8 @@ private fun startTimer(context: Context, minutes: Int): Boolean = runCatching {
         Intent(AlarmClock.ACTION_SET_TIMER)
             .putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+            // The cards of the capsule are not in an activity.
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
 }.onFailure { Toast.makeText(context, R.string.panel_timer_failed, Toast.LENGTH_LONG).show() }.isSuccess
 
@@ -224,14 +231,14 @@ private fun BluetoothRows() {
 }
 
 @Composable
-private fun BrightnessRow() {
+internal fun BrightnessRow(accent: Color = Color.White) {
     val context = LocalContext.current
     if (!Settings.System.canWrite(context)) {
         TextButton(onClick = {
             context.startActivity(
-                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:${context.packageName}".toUri())
+                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-        }) { Text(stringResource(R.string.panel_allow_brightness)) }
+        }) { Text(stringResource(R.string.panel_allow_brightness), color = accent) }
         return
     }
     var value by remember {
@@ -239,33 +246,33 @@ private fun BrightnessRow() {
             BrightnessScale.toSlider(Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128))
         )
     }
-    SliderRow(Icons.Rounded.BrightnessMedium, stringResource(R.string.panel_brightness), value) {
+    SliderRow(Icons.Rounded.BrightnessMedium, stringResource(R.string.panel_brightness), value, accent) {
         value = it
         Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, BrightnessScale.toSetting(it))
     }
 }
 
 @Composable
-private fun VolumeRow() {
+internal fun VolumeRow(accent: Color = Color.White) {
     val audio = LocalContext.current.getSystemService(AudioManager::class.java)
     val max = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }
     var value by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()) }
-    SliderRow(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.panel_volume), value) {
+    SliderRow(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.panel_volume), value, accent) {
         value = it
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(it * max), 0)
     }
 }
 
 @Composable
-private fun SliderRow(icon: ImageVector, label: String, value: Float, onChange: (Float) -> Unit) {
+private fun SliderRow(icon: ImageVector, label: String, value: Float, accent: Color, onChange: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, contentDescription = null, tint = Color.White)
+        Icon(icon, contentDescription = null, tint = LocalInk.current.main)
         Slider(
             value = value,
             onValueChange = onChange,
             modifier = Modifier.weight(1f).semantics { contentDescription = label },
             colors = SliderDefaults.colors(
-                thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Tile
+                thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = LocalInk.current.tile
             )
         )
     }
@@ -286,24 +293,7 @@ private fun AppsRow(onClose: () -> Unit) {
     ) {
         TorchButton()
         apps.forEach { pkg ->
-            val app = remember(pkg) { loadApp(context, pkg) }
-            if (app != null) {
-                Image(
-                    app.icon,
-                    contentDescription = app.label,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .combinedClickable(
-                            onLongClickLabel = stringResource(R.string.panel_remove_app),
-                            onLongClick = { scope.launch { preferences.setPanelApps(apps - pkg) } },
-                            onClick = {
-                                context.packageManager.getLaunchIntentForPackage(pkg)?.let(context::startActivity)
-                                onClose()
-                            }
-                        )
-                )
-            }
+            AppButton(pkg, RoundedCornerShape(12.dp), onLongClick = { scope.launch { preferences.setPanelApps(apps - pkg) } }, onOpened = onClose)
         }
         if (apps.size < MAX_APPS) {
             IconButton(
@@ -321,8 +311,30 @@ private fun AppsRow(onClose: () -> Unit) {
     }
 }
 
+/** Nothing when the app is no longer there. */
 @Composable
-private fun TorchButton() {
+internal fun AppButton(packageName: String, shape: Shape, onLongClick: (() -> Unit)? = null, onOpened: () -> Unit) {
+    val context = LocalContext.current
+    val app = remember(packageName) { loadApp(context, packageName) } ?: return
+    Image(
+        app.icon,
+        contentDescription = app.label,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(shape)
+            .combinedClickable(
+                onLongClickLabel = if (onLongClick == null) null else stringResource(R.string.panel_remove_app),
+                onLongClick = onLongClick,
+                onClick = {
+                    context.packageManager.getLaunchIntentForPackage(packageName)?.let(context::startActivity)
+                    onOpened()
+                }
+            )
+    )
+}
+
+@Composable
+internal fun TorchButton(accent: Color = Color.White) {
     val context = LocalContext.current
     val camera = remember { context.getSystemService(CameraManager::class.java) }
     val torchId = remember {
@@ -347,8 +359,8 @@ private fun TorchButton() {
         onClick = { runCatching { camera.setTorchMode(torchId, !on) } },
         modifier = Modifier.size(48.dp),
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = if (on) Color.White else Tile,
-            contentColor = if (on) Color.Black else Color.White
+            containerColor = if (on) accent else LocalInk.current.tile,
+            contentColor = if (on) Ink.on(accent).main else LocalInk.current.main
         )
     ) { Icon(Icons.Rounded.FlashlightOn, stringResource(R.string.panel_torch)) }
 }
@@ -381,7 +393,7 @@ internal fun AppPicker(exclude: List<String>, onDismiss: () -> Unit, onPick: (St
 }
 
 @Composable
-private fun MemoryText() {
+internal fun MemoryText() {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val memory by produceState(readMemory(context)) {
@@ -398,7 +410,7 @@ private fun MemoryText() {
             Formatter.formatShortFileSize(context, memory.availMem),
             Formatter.formatShortFileSize(context, memory.totalMem)
         ),
-        color = Grey, fontSize = 13.sp
+        color = LocalInk.current.soft, fontSize = 13.sp
     )
 }
 

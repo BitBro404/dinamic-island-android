@@ -32,8 +32,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,10 +45,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,18 +67,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -99,21 +107,31 @@ import kotlinx.coroutines.delay
 private val BUBBLE_GAP = 6.dp
 /** Room for the bounce of the opening animation. */
 private val CARD_MARGIN = 14.dp
-private val MUSIC_CARD_HEIGHT = 172.dp
-private val SEEK_HEIGHT = 48.dp
+internal val MUSIC_CARD_HEIGHT = 172.dp
+internal val SEEK_HEIGHT = 48.dp
 private val CARD_CORNER = 36.dp
+private val OWN_CARD_HEIGHT = 200.dp
 private const val SPIN_MS = 8_000
 private const val COLLAPSE_MS = 450L
+private val HALO_RADIUS = 10.dp
+private const val HALO_IN_MS = 300
+private const val HALO_STAYS_MS = 1_200
+private const val HALO_OUT_MS = 900
 /** An island older than this was there before the capsule, so its card does not open. */
 private const val NEW_ISLAND_MS = 1_500L
 
-internal val CapsuleIsland.isWide: Boolean
-    get() = content.clock == null && listOfNotNull(content.leftText, content.rightText).any { it.length > 4 || content.progress != null }
+internal fun CapsuleIsland.isWide(style: CapsuleStyle): Boolean = content.clock == null && !showsEvent(style) &&
+    style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
+    listOfNotNull(content.leftText, content.rightText).any { it.length > 4 || content.progress != null }
 
 @Composable
 internal fun Capsule(
     nowPlaying: NowPlayingSource,
     style: CapsuleStyle,
+    /** The ones of the user, and the one that is open. */
+    cards: List<OwnCard>,
+    ownCard: Int?,
+    onOwnCard: (Int) -> Unit,
     barHeightPx: Int,
     slotsOf: (NowPlaying?, List<CapsuleIsland>, Boolean) -> List<CapsulePolicy.Slot>,
     isExpanded: Boolean,
@@ -137,13 +155,15 @@ internal fun Capsule(
 
     var lastFront by remember { mutableStateOf(front) }
     LaunchedEffect(front, frontIsland?.since) {
+        val isNew = frontIsland != null && SystemClock.elapsedRealtime() - frontIsland.since < NEW_ISLAND_MS
         if (front != lastFront) {
             lastFront = front
-            onCollapse()
+            // A card of the user has nothing to do with what is behind it, so only a new notice takes its place.
+            if (ownCard == null || isNew) onCollapse()
         }
-        val isNew = frontIsland != null && SystemClock.elapsedRealtime() - frontIsland.since < NEW_ISLAND_MS
-        if (isNew && frontIsland.content.opensFor > 0 && onAnnounce()) {
-            delay(frontIsland.content.opensFor * 1000L)
+        val seconds = style.notices.openSeconds(frontIsland?.content?.opensFor ?: 0)
+        if (isNew && seconds > 0 && onAnnounce()) {
+            delay(seconds * 1000L)
             onAnnounceEnd()
         }
     }
@@ -153,47 +173,69 @@ internal fun Capsule(
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val restHeight = style.restHeight(barHeight.value).dp
     val top = style.restTop(barHeight.value).dp + style.offsetY.dp
-    val open = isExpanded && (front?.kind == CapsulePolicy.Kind.MUSIC || frontIsland != null)
-    val cardHeight = frontIsland?.let(::islandCardHeight) ?: musicCardHeight(music)
-    LaunchedEffect(open, cardHeight, top, restHeight) {
+    val own = ownCard?.let(cards::getOrNull)
+    /** Known once its pieces are drawn. */
+    var ownHeight by remember { mutableStateOf(OWN_CARD_HEIGHT) }
+    val open = isExpanded && (own != null || front?.kind == CapsulePolicy.Kind.MUSIC || frontIsland != null)
+    val cardHeight = if (own != null) ownHeight else frontIsland?.let { islandCardHeight(it, style.notices, screenWidth - 24.dp) } ?: musicCardHeight(music)
+    val haloRoom = if (style.halo == CapsuleStyle.Halo.OFF) 1.dp else HALO_RADIUS
+    LaunchedEffect(open, cardHeight, top, restHeight, haloRoom) {
         if (open) {
             onResize(with(density) { (top + cardHeight + CARD_MARGIN).roundToPx() }, true)
         } else {
             // The window shrinks only after the card is gone, or the animation would be cut.
             delay(COLLAPSE_MS * 100 / style.speed)
-            onResize(with(density) { maxOf(barHeight, top + restHeight + 1.dp).roundToPx() }, false)
+            onResize(with(density) { maxOf(barHeight, top + restHeight + haloRoom).roundToPx() }, false)
         }
     }
 
     val shape = spring<Dp>(dampingRatio = 0.78f, stiffness = 420f * style.speed * style.speed / 10_000)
     val fade = 100f / style.speed
-    val restWidth = screenWidth * style.restWidth(frontIsland?.isWide == true)
+    val restWidth = screenWidth * style.restWidth(frontIsland?.isWide(style) == true)
     val width by animateDpAsState(if (open) screenWidth - 24.dp else restWidth, shape, label = "width")
     val height by animateDpAsState(if (open) cardHeight else restHeight, shape, label = "height")
     val corner by animateDpAsState((if (open) CARD_CORNER else restHeight / 2) * (style.corners / 100f), shape, label = "corner")
     val offsetX by animateDpAsState(if (open) 0.dp else style.offsetX.dp, shape, label = "offset")
-    val isMusic = front?.kind == CapsulePolicy.Kind.MUSIC
-    val tint = when (front?.kind) {
-        CapsulePolicy.Kind.MUSIC -> CapsuleTint.MUSIC
-        CapsulePolicy.Kind.WEATHER -> CapsuleTint.WEATHER
-        else -> frontIsland?.tint
+    val isMusic = own == null && front?.kind == CapsulePolicy.Kind.MUSIC
+    val tint = when {
+        own != null -> null
+        isMusic -> CapsuleTint.MUSIC
+        front?.kind == CapsulePolicy.Kind.WEATHER -> CapsuleTint.WEATHER
+        else -> frontIsland?.shownTint(style.notices)
     }
     val color by animateColorAsState(capsuleColor(style, tint, music?.cover?.takeIf { isMusic }), label = "color")
-    val accent = if (isMusic) music?.accent else frontIsland?.content?.ownColor
-    val glow by animateColorAsState(if (open) capsuleGlow(style, tint, accent) else Color.Transparent, label = "glow")
+    val accent = if (own != null) safeParseColorFallback(own.color, Color.White) else if (isMusic) style.accentOr(music?.accent) else frontIsland?.accent(style)
+    val glow by animateColorAsState(if (open) capsuleGlow(style, tint, accent, if (isMusic) NoticeStyle().glow else style.notices.glow) else Color.Transparent, label = "glow")
     val bubbleOut by animateFloatAsState(
         if (bubble != null && !open) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 300f * style.speed * style.speed / 10_000), label = "bubble"
     )
+    val halo = remember { Animatable(0f) }
+    LaunchedEffect(frontIsland?.id, frontIsland?.since, style.halo, style.haloStrength, open) {
+        val strength = style.haloStrength / 100f
+        when {
+            style.halo == CapsuleStyle.Halo.OFF || frontIsland == null || open -> halo.snapTo(0f)
+            style.halo == CapsuleStyle.Halo.STEADY -> halo.animateTo(strength, tween(HALO_IN_MS))
+            SystemClock.elapsedRealtime() - frontIsland.since < NEW_ISLAND_MS -> {
+                halo.animateTo(strength, tween(HALO_IN_MS))
+                halo.animateTo(0f, tween(HALO_OUT_MS, delayMillis = HALO_STAYS_MS))
+            }
+            else -> halo.animateTo(0f)
+        }
+    }
     /** Still drawn while it goes back into the capsule. */
     var lastBubble by remember { mutableStateOf(bubble) }
     if (bubble != null) lastBubble = bubble
 
     CompositionLocalProvider(LocalCapsuleStyle provides style) {
         Box(Modifier.fillMaxSize().padding(top = top), contentAlignment = Alignment.TopCenter) {
-            // First, so it comes out from behind the capsule.
+            if (halo.value > 0f) {
+                val light = LocalInk.current.accent(accent)
+                Box(Modifier.offset(x = offsetX).size(width, height).halo(corner, light, halo.value))
+            }
+            // Before the capsule, so it comes out from behind it.
             lastBubble?.takeIf { bubbleOut > 0.01f }?.let { bubble ->
                 val bubbleMusic = music?.takeIf { bubble.kind == CapsulePolicy.Kind.MUSIC }
-                val bubbleTint = if (bubbleMusic != null) CapsuleTint.MUSIC else island(bubble)?.tint
+                val bubbleTint = if (bubbleMusic != null) CapsuleTint.MUSIC else island(bubble)?.shownTint(style.notices)
                 CapsuleSurface(
                     capsuleColor(style, bubbleTint, bubbleMusic?.cover),
                     Modifier
@@ -204,29 +246,40 @@ internal fun Capsule(
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         island(bubble)?.let { IslandBubble(it, restHeight) }
-                            ?: bubbleMusic?.let { Cover(it.cover, restHeight * 0.66f, corner = restHeight) }
+                            ?: bubbleMusic?.let { Cover(it.cover, restHeight * 0.66f, corner = restHeight / 2) }
                     }
                 }
             }
             CapsuleSurface(color, Modifier.offset(x = offsetX).size(width, height), corner, glow) {
                 AnimatedContent(
-                    targetState = front to open,
+                    targetState = Shown(front.takeIf { own == null }, open, ownCard.takeIf { own != null }),
                     transitionSpec = {
                         val enter = tween<Float>((180 * fade).toInt(), delayMillis = (60 * fade).toInt())
                         val exit = tween<Float>((90 * fade).toInt())
                         fadeIn(enter) + scaleIn(enter, initialScale = 0.85f) togetherWith fadeOut(exit) + scaleOut(exit, targetScale = 0.9f)
                     },
                     label = "content"
-                ) { (slot, isCard) ->
+                ) { (slot, isCard, ownIndex) ->
+                    ownIndex?.let(cards::getOrNull)?.let { card ->
+                        val swipes = Modifier.cardSwipes(onUp = onCollapse, onSide = { onOwnCard((ownIndex + it).mod(cards.size)) })
+                        // At its final width from the start, or the text would jump while the card grows.
+                        Box(swipes.fillMaxSize().wrapContentSize(Alignment.TopCenter, unbounded = true)) {
+                            OwnCardView(
+                                card, ownIndex, cards.size,
+                                Modifier.requiredWidth(screenWidth - 24.dp).onSizeChanged { if (ownIndex == ownCard) ownHeight = with(density) { it.height.toDp() } }, onCollapse
+                            )
+                        }
+                        return@AnimatedContent
+                    }
                     when (slot?.kind) {
                         null -> Unit
                         CapsulePolicy.Kind.WEATHER -> weather?.let { WeatherRest(it, restHeight) }
                         CapsulePolicy.Kind.MUSIC -> music?.let {
-                            if (isCard) MusicCard(it, Modifier.cardSwipes(onUp = onCollapse, onSide = onCollapse)) else MusicRest(it.cover, it.isPlaying, restHeight, it.accent)
+                            if (isCard) MusicCard(it, Modifier.cardSwipes(onUp = onCollapse, onSide = { onCollapse() })) else MusicRest(it.cover, it.isPlaying, restHeight, it.accent)
                         }
                         CapsulePolicy.Kind.ISLAND -> island(slot)?.let {
                             if (isCard) {
-                                val swipes = Modifier.cardSwipes(onUp = onCollapse, onSide = { onDismiss(slot.id, true) })
+                                val swipes = Modifier.cardSwipes(onUp = onCollapse, onSide = { _ -> onDismiss(slot.id, true) })
                                 IslandCard(it, swipes, onCollapse, onOpened = { onDismiss(slot.id, false) })
                             } else IslandRest(it, restHeight)
                         }
@@ -236,6 +289,9 @@ internal fun Capsule(
         }
     }
 }
+
+internal fun Modifier.halo(corner: Dp, color: Color, alpha: Float): Modifier =
+    dropShadow(RoundedCornerShape(corner), Shadow(HALO_RADIUS, color, spread = 2.dp, alpha = alpha))
 
 /** The background of the capsule, the card and the bubble. */
 @Composable
@@ -252,9 +308,12 @@ internal fun CapsuleSurface(color: Color, modifier: Modifier, corner: Dp, glow: 
     }
 }
 
-/** Up closes the card. To a side, the same as on the capsule. */
+/** What the capsule draws. [own] is a card of the user, in front of everything. */
+private data class Shown(val slot: CapsulePolicy.Slot?, val isCard: Boolean, val own: Int?)
+
+/** Up closes the card. [onSide] gets 1 for the next one, at the right, and -1 for the one before. */
 @Composable
-private fun Modifier.cardSwipes(onUp: () -> Unit, onSide: () -> Unit): Modifier {
+private fun Modifier.cardSwipes(onUp: () -> Unit, onSide: (Int) -> Unit): Modifier {
     val currentUp by rememberUpdatedState(onUp)
     val currentSide by rememberUpdatedState(onSide)
     return pointerInput(Unit) {
@@ -264,7 +323,8 @@ private fun Modifier.cardSwipes(onUp: () -> Unit, onSide: () -> Unit): Modifier 
             onDragEnd = {
                 when (IslandGestureClassifier.classify(moved.x, moved.y, viewConfiguration.touchSlop)) {
                     IslandGesture.SWIPE_UP -> currentUp()
-                    IslandGesture.SWIPE_LEFT, IslandGesture.SWIPE_RIGHT -> currentSide()
+                    IslandGesture.SWIPE_LEFT -> currentSide(1)
+                    IslandGesture.SWIPE_RIGHT -> currentSide(-1)
                     IslandGesture.TAP, IslandGesture.SWIPE_DOWN -> Unit
                 }
             }
@@ -292,19 +352,15 @@ internal fun WeatherRest(weather: Weather, height: Dp) = Rest(height) {
 @Composable
 internal fun MusicRest(cover: Bitmap?, isPlaying: Boolean, height: Dp, accent: Color? = null) = Rest(height) {
     Cover(cover, height * 0.66f, corner = 7.dp)
-    Bars(isPlaying, Modifier.width(height * 0.5f).height(height * 0.42f), accent)
+    Bars(isPlaying, Modifier.width(height * 0.5f).height(height * 0.42f), LocalCapsuleStyle.current.accentOr(accent))
 }
 
 @Composable
 internal fun Cover(cover: Bitmap?, size: Dp, corner: Dp, isSpinning: Boolean = false) {
     val style = LocalCapsuleStyle.current
-    val shape = when (style.cover) {
-        CapsuleStyle.CoverShape.ROUNDED -> RoundedCornerShape(corner)
-        CapsuleStyle.CoverShape.SQUARE -> RectangleShape
-        CapsuleStyle.CoverShape.CIRCLE -> CircleShape
-    }
+    val shape = style.cover.toShape(corner)
     val angle = remember { Animatable(0f) }
-    val spins = isSpinning && style.spins && style.cover == CapsuleStyle.CoverShape.CIRCLE
+    val spins = isSpinning && style.spins && style.cover.canSpin
     LaunchedEffect(spins) {
         while (spins) angle.animateTo(angle.value + 360f, tween(SPIN_MS, easing = LinearEasing))
     }
@@ -360,40 +416,48 @@ private fun MusicCard(music: NowPlaying, modifier: Modifier) {
     val context = LocalContext.current
     val packageName = music.controller.packageName
     val appIcon = remember(packageName) {
-        runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(APP_ICON_PX, APP_ICON_PX).asImageBitmap() }.getOrNull()
+        runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(APP_ICON_PX, APP_ICON_PX) }.getOrNull()
     }
+    val controls = music.controller.transportControls
+    MusicCardContent(
+        music.title, music.artist, music.cover, appIcon, LocalCapsuleStyle.current.accentOr(music.accent), music.isPlaying,
+        onPrevious = controls::skipToPrevious, onPlay = { if (music.isPlaying) controls.pause() else controls.play() }, onNext = controls::skipToNext,
+        modifier.height(musicCardHeight(music))
+    ) { if (music.duration > 0) SeekBar(music) }
+}
+
+@Composable
+internal fun MusicCardContent(
+    title: String, artist: String?, cover: Bitmap?, appIcon: Bitmap?, accent: Color?, isPlaying: Boolean,
+    onPrevious: () -> Unit, onPlay: () -> Unit, onNext: () -> Unit, modifier: Modifier, seekBar: @Composable () -> Unit
+) {
     Column(
-        modifier
-            .fillMaxWidth()
-            .height(musicCardHeight(music))
-            .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 12.dp),
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box {
                 // Only here: at rest it would keep the screen redrawing for as long as the music plays.
-                Cover(music.cover, 64.dp, corner = 14.dp, isSpinning = music.isPlaying)
+                Cover(cover, 64.dp, corner = 14.dp, isSpinning = isPlaying)
                 appIcon?.let {
-                    Image(it, contentDescription = null, Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp).size(24.dp).clip(CircleShape))
+                    val image = remember(it) { it.asImageBitmap() }
+                    Image(image, contentDescription = null, Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp).size(24.dp).clip(CircleShape))
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(music.title, color = LocalInk.current.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                music.artist?.let { Text(it, color = LocalInk.current.soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Text(title, color = LocalInk.current.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                artist?.let { Text(it, color = LocalInk.current.soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            Bars(music.isPlaying, Modifier.width(22.dp).height(20.dp), music.accent)
+            Bars(isPlaying, Modifier.width(22.dp).height(20.dp), accent)
         }
-        if (music.duration > 0) SeekBar(music)
+        seekBar()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            val controls = music.controller.transportControls
-            val accent = LocalInk.current.accent(music.accent)
-            CardButton(Icons.Filled.SkipPrevious, R.string.panel_music_previous) { controls.skipToPrevious() }
-            if (music.isPlaying) {
-                CardButton(Icons.Filled.Pause, R.string.panel_music_pause, accent) { controls.pause() }
-            } else {
-                CardButton(Icons.Filled.PlayArrow, R.string.panel_music_play, accent) { controls.play() }
-            }
-            CardButton(Icons.Filled.SkipNext, R.string.panel_music_next) { controls.skipToNext() }
+            CardButton(Icons.Filled.SkipPrevious, R.string.panel_music_previous, onClick = onPrevious)
+            CardButton(
+                if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (isPlaying) R.string.panel_music_pause else R.string.panel_music_play,
+                LocalInk.current.accent(accent), onPlay
+            )
+            CardButton(Icons.Filled.SkipNext, R.string.panel_music_next, onClick = onNext)
         }
     }
 }
@@ -402,9 +466,6 @@ private fun MusicCard(music: NowPlaying, modifier: Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeekBar(music: NowPlaying) {
-    val ink = LocalInk.current
-    val accent = ink.accent(music.accent)
-    val label = stringResource(R.string.capsule_seek)
     val slider = remember(music.title, music.artist, music.duration) { SliderState(0f, trackRange = 0f..music.duration.toFloat()) }
     var seeks by remember(slider) { mutableIntStateOf(0) }
     var canSeek by remember { mutableStateOf(false) }
@@ -420,32 +481,49 @@ private fun SeekBar(music: NowPlaying) {
             delay(1000)
         } while (music.isPlaying)
     }
+    SeekLine(slider, music.duration, LocalCapsuleStyle.current.accentOr(music.accent), canSeek, music.isPlaying) {
+        music.controller.transportControls.seekTo(slider.value.toLong())
+        seeks++
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SeekLine(slider: SliderState, duration: Long, wanted: Color?, canSeek: Boolean, isPlaying: Boolean, onSeek: () -> Unit) {
+    val ink = LocalInk.current
+    val accent = ink.accent(wanted)
+    val label = stringResource(R.string.capsule_seek)
     val shown = slider.value.toLong()
-    val colors = SliderDefaults.colors(
-        thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = ink.tile,
-        disabledThumbColor = accent, disabledActiveTrackColor = accent, disabledInactiveTrackColor = ink.tile
-    )
     Row(Modifier.height(SEEK_HEIGHT), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(clockTime(shown / 1000), color = ink.soft, fontSize = 12.sp, maxLines = 1)
         Slider(
             state = slider,
             onValueChange = { slider.value = it },
-            onValueChangeFinished = {
-                music.controller.transportControls.seekTo(slider.value.toLong())
-                seeks++
-            },
+            onValueChangeFinished = onSeek,
             enabled = canSeek,
-            colors = colors,
             thumb = { Box(Modifier.size(14.dp).background(accent, CircleShape)) },
-            track = {
-                SliderDefaults.Track(
-                    it, Modifier.height(6.dp), enabled = canSeek, colors = colors,
-                    drawStopIndicator = {}, drawTick = { _, _ -> }, thumbTrackGapSize = 0.dp
-                )
-            },
+            track = { ProgressLine(it.coercedValueAsFraction, accent, isMoving = isPlaying, Modifier.fillMaxWidth(), thickness = 6.dp) },
             modifier = Modifier.weight(1f).semantics { contentDescription = label }
         )
-        Text("-" + clockTime(music.duration / 1000 - shown / 1000), color = ink.soft, fontSize = 12.sp, maxLines = 1)
+        Text("-" + clockTime(duration / 1000 - shown / 1000), color = ink.soft, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+/** Straight or wavy, as the user chose. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ProgressLine(progress: Float, accent: Color, isMoving: Boolean, modifier: Modifier, thickness: Dp) {
+    val track = LocalInk.current.tile
+    if (LocalCapsuleStyle.current.wavy) {
+        val stroke = with(LocalDensity.current) { Stroke(4.dp.toPx(), cap = StrokeCap.Round) }
+        LinearWavyProgressIndicator(
+            progress = { progress }, modifier = modifier, color = accent, trackColor = track, stroke = stroke, trackStroke = stroke,
+            gapSize = 0.dp, stopSize = 0.dp, amplitude = { if (isMoving) 1f else 0f }, wavelength = 24.dp, waveSpeed = if (isMoving) 12.dp else 0.dp
+        )
+    } else {
+        LinearProgressIndicator(
+            progress = { progress }, modifier = modifier.height(thickness), color = accent, trackColor = track, gapSize = 0.dp, drawStopIndicator = {}
+        )
     }
 }
 
@@ -453,7 +531,7 @@ private fun SeekBar(music: NowPlaying) {
 @Composable
 private fun CardButton(icon: ImageVector, label: Int, fill: Color? = null, onClick: () -> Unit) {
     val presses = remember { MutableInteractionSource() }
-    val background = if (fill != null) Modifier.background(fill, CircleShape) else Modifier
+    val background = if (fill != null) Modifier.background(fill, LocalCapsuleStyle.current.playShape.toShape(16.dp)) else Modifier
     IconButton(onClick, Modifier.shrinkWhenPressed(presses).size(52.dp).then(background), interactionSource = presses) {
         Icon(
             icon, stringResource(label), Modifier.size(if (fill != null) 32.dp else 34.dp),

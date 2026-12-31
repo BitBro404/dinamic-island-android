@@ -156,6 +156,14 @@
             android:theme="@style/Theme.HyperBridge.Panel" />
 
         <activity
+            android:name=".ui.panel.NoteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.HyperBridge.Panel" />
+
+        <activity
             android:name=".ui.screens.theme.ThemeInstallerActivity"
             android:exported="true"
             android:theme="@style/Theme.HyperBridge.Transparent"

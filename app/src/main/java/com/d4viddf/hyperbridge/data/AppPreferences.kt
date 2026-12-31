@@ -1,10 +1,5 @@
 package com.d4viddf.hyperbridge.data
 
-import com.d4viddf.hyperbridge.service.capsule.CapsuleStyle
-import com.d4viddf.hyperbridge.service.gesture.IslandAction
-import com.d4viddf.hyperbridge.service.gesture.IslandTrigger
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.Mutex
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -14,18 +9,24 @@ import com.d4viddf.hyperbridge.data.db.AppDatabase
 import com.d4viddf.hyperbridge.data.db.AppSetting
 import com.d4viddf.hyperbridge.data.db.SettingsDao
 import com.d4viddf.hyperbridge.data.db.SettingsKeys
+import com.d4viddf.hyperbridge.models.AppSmartActionsOverride
 import com.d4viddf.hyperbridge.models.CallStage
 import com.d4viddf.hyperbridge.models.IslandConfig
 import com.d4viddf.hyperbridge.models.IslandLimitMode
 import com.d4viddf.hyperbridge.models.NavContent
 import com.d4viddf.hyperbridge.models.NotificationType
+import com.d4viddf.hyperbridge.models.SmartActionType
+import com.d4viddf.hyperbridge.models.SmartActionsConfig
 import com.d4viddf.hyperbridge.models.WidgetConfig
 import com.d4viddf.hyperbridge.models.WidgetRenderMode
 import com.d4viddf.hyperbridge.models.WidgetSize
-import com.d4viddf.hyperbridge.models.SmartActionType
-import com.d4viddf.hyperbridge.models.SmartActionsConfig
-import com.d4viddf.hyperbridge.models.AppSmartActionsOverride
+import com.d4viddf.hyperbridge.service.capsule.CapsuleStyle
+import com.d4viddf.hyperbridge.service.capsule.OwnCard
+import com.d4viddf.hyperbridge.service.capsule.SavedThemes
+import com.d4viddf.hyperbridge.service.gesture.IslandAction
+import com.d4viddf.hyperbridge.service.gesture.IslandTrigger
 import com.d4viddf.hyperbridge.service.systemtoggles.SystemToggle
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -33,9 +34,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val Context.legacyDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+/** Shared by every instance, as the setting is. */
+private val ownCardsLock = Mutex()
 
 class AppPreferences internal constructor(
     private val dao: SettingsDao,
@@ -952,6 +957,8 @@ class AppPreferences internal constructor(
     private val ISLAND_TAPS = "island_taps"
     private val OWN_CAPSULE = "own_capsule"
     private val CAPSULE_STYLE = "capsule_style"
+    private val CAPSULE_THEMES = "capsule_themes"
+    private val CAPSULE_CARDS = "capsule_cards"
 
     fun gestureFlow(trigger: IslandTrigger): Flow<IslandAction> = dao.getSettingFlow(trigger.key)
         .map { IslandAction.decode(it) ?: trigger.default }
@@ -972,6 +979,19 @@ class AppPreferences internal constructor(
 
     suspend fun setCapsuleStyle(style: CapsuleStyle) {
         save(CAPSULE_STYLE, style.encode())
+    }
+
+    val capsuleThemesFlow: Flow<SavedThemes> = dao.getSettingFlow(CAPSULE_THEMES).map { SavedThemes.decode(it) }
+
+    suspend fun setCapsuleThemes(themes: SavedThemes) {
+        save(CAPSULE_THEMES, themes.encode())
+    }
+
+    val ownCardsFlow: Flow<List<OwnCard>> = dao.getSettingFlow(CAPSULE_CARDS).map { OwnCard.decode(it) }
+
+    /** From what is stored now: the note and the editor write to the same setting. */
+    suspend fun changeOwnCards(change: (List<OwnCard>) -> List<OwnCard>) = ownCardsLock.withLock {
+        save(CAPSULE_CARDS, OwnCard.encode(change(OwnCard.decode(dao.getSetting(CAPSULE_CARDS)))))
     }
 
     suspend fun setOwnCapsule(value: Boolean) {

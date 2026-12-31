@@ -3,6 +3,8 @@ package com.d4viddf.hyperbridge.service
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import com.d4viddf.hyperbridge.R
+import com.d4viddf.hyperbridge.service.capsule.CapsuleEvent
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import com.d4viddf.hyperbridge.service.translators.BaseTranslator
 import com.d4viddf.hyperbridge.util.ShizukuManager
 import com.d4viddf.hyperbridge.util.emojiBitmap
@@ -22,6 +24,8 @@ class BriefIsland(
     context: Context,
     private val scope: CoroutineScope,
     private val business: String,
+    /** For the capsule: a [CapsuleEvent] type, when two icons say it all. */
+    private val type: String? = null,
     private val onActiveChanged: (Boolean) -> Unit
 ) : BaseTranslator(context) {
     private val id = business.hashCode()
@@ -62,6 +66,7 @@ class BriefIsland(
             .addExtras(builder.buildResourceBundle())
             .build()
         notification.extras.putString("miui.focus.param", builder.buildJsonParam())
+        notification.extras.putString(CapsuleIslands.EXTRA_TYPE, type)
         shown = true
         onActiveChanged(true)
         ShizukuManager.notify(context, id, notification)

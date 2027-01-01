@@ -515,3 +515,28 @@ El usuario decide qué se ve a cada lado de la cámara, dónde exactamente, con 
 - Imágenes propias de la galería como icono y paquetes de iconos: solo si el usuario los pide.
 
 Estado de la duodécima versión (2026-12-30): 75 a 81 hechas, a falta de que el usuario las valide. Dibujo común en `Sides.kt`; modelo en `SideStyle.kt`; 268 iconos en `CapsuleIcon.kt`; ajustes en `SideSettings.kt`. Todo se guarda en `capsule_style`. Los temas conservan los lados elegidos. Suite: 850 pruebas, 0 fallos.
+
+## Aviso de cápsula caída (aprobado por el usuario)
+
+**Objetivo:** avisar cuando la cápsula propia está activada pero el servicio de accesibilidad no corre, porque Xiaomi se lo quitó.
+
+Hechos: `PermanentIslandManager` ya combina `ownCapsuleFlow` e `IslandGestureService.isRunning`; `ServiceHealthNotifier` y su canal ya existen. Tras la limpieza de Xiaomi la app vuelve sola, y entonces se detecta la caída.
+
+### Tareas
+- [x] 82. Prueba y flujo `capsuleDown(wanted, running)`: verdadero solo si la cápsula sigue caída 10 s; falso enseguida al volver o al apagarla.
+- [x] 83. `ServiceHealthNotifier.showCapsuleDown` y `cancelCapsuleDown`: un aviso, sin repetir sonido, que al tocarlo abre los ajustes de accesibilidad. Se retira solo. Textos en inglés y español (82)
+- [x] 84. Conectarlo en `PermanentIslandManager` (83)
+- [x] 85. Suite completa, `assembleRelease`, instalación y prueba en el teléfono: apagar accesibilidad, ver el aviso, encenderla, ver que se retira (84)
+
+### Exclusiones
+- Reactivar el permiso solo: Android no lo permite a una app normal.
+- Ajuste para apagar el aviso: ya se puede silenciar el canal "Estado del servicio".
+
+### Riesgos
+- Si el usuario quita el permiso a propósito con la cápsula activada, también avisa.
+- Si Xiaomi no deja volver a la app, no hay quien avise.
+- Reinstalar encima puede apagar accesibilidad; habría que volver a activarla.
+
+Sin dependencias, permisos ni cambios de base de datos. Verificar: `./gradlew testDebugUnitTest assembleRelease`.
+
+Estado: 851 pruebas, 0 fallos; release instalada. Con accesibilidad activa no sale ningún aviso al arrancar. Confirmado por el usuario en el teléfono: el aviso sale y la cápsula vuelve. Sin probar: la limpieza real de Xiaomi al bloquear.

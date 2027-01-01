@@ -935,6 +935,8 @@
     <string name="channel_service_health">Estado del servicio</string>
     <string name="listener_down_title">HyperBridge ha dejado de recibir notificaciones</string>
     <string name="listener_down_text">Servicio de notificaciones desconectado. Toca para inspeccionar diagnósticos.</string>
+    <string name="capsule_down_title">La cápsula está apagada</string>
+    <string name="capsule_down_text">Le falta el permiso de accesibilidad. Toca para volver a activar «Gestos de la isla».</string>
     <string name="listener_down_action_reconnect">Reconectar</string>
     <string name="diagnostic_reconnect_service">Reconectar servicio</string>
     <!-- Translators & Translator Editor (#342 / #271) -->

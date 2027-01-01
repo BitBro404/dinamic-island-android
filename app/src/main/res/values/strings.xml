@@ -1055,6 +1055,8 @@
     <string name="channel_service_health">Service status</string>
     <string name="listener_down_title">HyperBridge stopped receiving notifications</string>
     <string name="listener_down_text">Notification service disconnected. Tap to inspect diagnostics.</string>
+    <string name="capsule_down_title">The capsule is off</string>
+    <string name="capsule_down_text">It needs the accessibility permission. Tap to turn “Island gestures” back on.</string>
     <string name="listener_down_action_reconnect">Reconnect</string>
     <string name="diagnostic_reconnect_service">Reconnect service</string>
     <string name="diagnostic_reconnecting_toast">Reconnecting service…</string>

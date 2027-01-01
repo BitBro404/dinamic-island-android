@@ -35,13 +35,27 @@ import io.github.d4viddf.hyperisland_kit.models.ImageTextInfoRight
 import io.github.d4viddf.hyperisland_kit.models.PicInfo
 import io.github.d4viddf.hyperisland_kit.models.TextInfo
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
+
+/** True once the capsule is wanted but its service has stayed down for [graceMs]; binding takes a moment at startup. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun capsuleDown(wanted: Flow<Boolean>, running: Flow<Boolean>, graceMs: Long = 10_000L): Flow<Boolean> =
+    wanted.combine(running) { want, up -> want && !up }
+        .distinctUntilChanged()
+        .transformLatest { down ->
+            if (down) delay(graceMs)
+            emit(down)
+        }
 
 class PermanentIslandManager(
     private val context: Context,
@@ -159,6 +173,12 @@ class PermanentIslandManager(
                         updateStateLocked()
                     }
                 }
+            }
+        }
+        scope.launch {
+            capsuleDown(preferences.ownCapsuleFlow, IslandGestureService.isRunning).collect { down ->
+                if (down) ServiceHealthNotifier.showCapsuleDown(context)
+                else ServiceHealthNotifier.cancel(context, ServiceHealthNotifier.CAPSULE_DOWN_ID)
             }
         }
         scope.launch {

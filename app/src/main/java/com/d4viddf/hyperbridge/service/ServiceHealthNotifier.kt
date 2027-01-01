@@ -1,10 +1,12 @@
 package com.d4viddf.hyperbridge.service
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -13,14 +15,15 @@ import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.receiver.ListenerReconnectReceiver
 
 /**
- * The one notification HyperBridge posts about itself: the listener is down and could not be
- * reconnected. It opens the diagnostics screen and offers a one-tap reconnect (#330).
+ * The notifications HyperBridge posts about itself. Listener down and not reconnected: opens the
+ * diagnostics screen and offers a one-tap reconnect (#330). Capsule down: opens the accessibility settings.
  */
 object ServiceHealthNotifier {
     private const val TAG = "HyperBridgeDebug"
 
     /** Negative so it can never collide with hash-derived bridge ids or the widget id range. */
     const val LISTENER_DOWN_ID = -20301
+    const val CAPSULE_DOWN_ID = -20302
     const val EXTRA_OPEN_DIAGNOSTICS = "open_diagnostics"
 
     fun ensureChannel(context: Context) {
@@ -64,16 +67,43 @@ object ServiceHealthNotifier {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
+        post(context, LISTENER_DOWN_ID, notification)
+    }
+
+    /** HyperOS removes the accessibility permission when it force-stops the app, and only the user can give it back. */
+    fun showCapsuleDown(context: Context) {
+        ensureChannel(context)
+        val openSettings = PendingIntent.getActivity(
+            context,
+            CAPSULE_DOWN_ID,
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = context.getString(R.string.capsule_down_text)
+        val notification = NotificationCompat.Builder(context, BridgeNotificationChannels.SERVICE_HEALTH)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(context.getString(R.string.capsule_down_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setContentIntent(openSettings)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        post(context, CAPSULE_DOWN_ID, notification)
+    }
+
+    private fun post(context: Context, id: Int, notification: Notification) {
         try {
-            NotificationManagerCompat.from(context).notify(LISTENER_DOWN_ID, notification)
+            NotificationManagerCompat.from(context).notify(id, notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Cannot post service health notification: ${e.message}")
         }
     }
 
-    fun cancel(context: Context) {
+    fun cancel(context: Context, id: Int = LISTENER_DOWN_ID) {
         try {
-            NotificationManagerCompat.from(context).cancel(LISTENER_DOWN_ID)
+            NotificationManagerCompat.from(context).cancel(id)
         } catch (_: Exception) {
         }
     }

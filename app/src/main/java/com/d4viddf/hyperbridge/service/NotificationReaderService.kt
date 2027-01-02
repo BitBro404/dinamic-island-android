@@ -520,6 +520,7 @@ class NotificationReaderService : NotificationListenerService() {
         serviceScope.launch { preferences.hotspotIslandFlow.collectLatest { hotspotIsland.setEnabled(it); snoozeHotspotNotice() } }
         serviceScope.launch { CapsuleIslands.active.collectLatest { snoozeHotspotNotice() } }
         serviceScope.launch { preferences.hotspotMbpsFlow.collectLatest { HotspotIsland.isMbps = it } }
+        serviceScope.launch { preferences.hotspotBlocksFlow.collectLatest { HotspotIsland.isBlocks = it } }
         pendingReminder = PendingReminder(
             this, serviceScope, preferences.reminderMinutesFlow,
             pending = { activeNotificationsOrNull().orEmpty().mapNotNull(::pendingNotice) },

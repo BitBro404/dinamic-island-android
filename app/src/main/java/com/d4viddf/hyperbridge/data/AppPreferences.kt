@@ -366,6 +366,16 @@ class AppPreferences internal constructor(
 
     suspend fun setHotspotMbps(isMbps: Boolean) = save(SettingsKeys.HOTSPOT_MBPS, isMbps.toString())
 
+    /** Off is the card with the graph. */
+    val hotspotBlocksFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.HOTSPOT_BLOCKS).map { it.toBoolean(false) }
+
+    suspend fun setHotspotBlocks(isBlocks: Boolean) = save(SettingsKeys.HOTSPOT_BLOCKS, isBlocks.toString())
+
+    /** Off is four wide switches and the rest round. */
+    val panelTogglesGroupedFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.PANEL_TOGGLES_GROUPED).map { it.toBoolean(false) }
+
+    suspend fun setPanelTogglesGrouped(isGrouped: Boolean) = save(SettingsKeys.PANEL_TOGGLES_GROUPED, isGrouped.toString())
+
     /** How often the island reminds of what is pending; 0 is off. */
     val reminderMinutesFlow: Flow<Int> = dao.getSettingFlow(SettingsKeys.REMINDER_MINUTES).map(ReminderPolicy::minutes).distinctUntilChanged()
 

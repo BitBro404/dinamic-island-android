@@ -2482,6 +2482,14 @@
     <string name="hotspot_upload">Upload</string>
     <string name="hotspot_hide">Hide</string>
     <string name="hotspot_turn_off">Turn off in Settings</string>
+    <string name="hotspot_used_short">%1$s since %2$s</string>
+    <string name="hotspot_measuring">Measuring…</string>
+    <string name="hotspot_change_unit">Change the unit</string>
+    <string name="hotspot_look_graph">Graph</string>
+    <string name="hotspot_look_blocks">Blocks</string>
+    <string name="panel_toggle_locked">Needs permission</string>
+    <string name="panel_grouped_title">Switches in two groups</string>
+    <string name="panel_grouped_desc">In the quick panel, all of them round. Off, the four main ones are wide.</string>
     <string name="hotspot_used">Mobile data since %1$s: %2$s</string>
     <plurals name="hotspot_devices">
         <item quantity="one">%d device connected</item>

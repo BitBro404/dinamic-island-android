@@ -8,7 +8,9 @@ import kotlin.math.roundToLong
 /** The Wi-Fi hotspot, told by the notice Android keeps while it is on: an app cannot ask for the devices by itself. */
 object Hotspot {
     /** Bytes of the mobile data since the phone started. */
-    data class Traffic(val downloaded: Long, val uploaded: Long)
+    data class Traffic(val downloaded: Long, val uploaded: Long) {
+        val total get() = downloaded + uploaded
+    }
 
     /** It is only there while the hotspot is on. */
     private val INTERFACE = Regex("""(ap|softap|swlan|ap_br_ap)\d+""")

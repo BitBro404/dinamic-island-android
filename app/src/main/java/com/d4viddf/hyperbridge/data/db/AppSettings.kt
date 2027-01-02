@@ -23,6 +23,8 @@ object SettingsKeys {
     const val SHOW_TRANSFERS = "show_transfers"
     const val HOTSPOT_ISLAND = "hotspot_island"
     const val HOTSPOT_MBPS = "hotspot_mbps"
+    const val HOTSPOT_BLOCKS = "hotspot_blocks"
+    const val PANEL_TOGGLES_GROUPED = "panel_toggles_grouped"
     const val TRIP_APPS = "trip_apps"
     const val REMINDER_MINUTES = "reminder_minutes"
     const val FEATURED_PERMISSION_WARNING = "featured_permission_warning"

@@ -82,4 +82,17 @@ class HotspotTest {
         assertEquals("12k", Hotspot.shortRateText(12_400_000, isMbps = false, Locale.US))
         assertEquals("–", Hotspot.shortRateText(null, isMbps = false, Locale.US))
     }
+
+    @Test
+    fun theGraphKeepsTheLastMinuteAndStartsAgainAfterAPause() {
+        val meter = SpeedMeter()
+        assertEquals(emptyList<SpeedMeter.Point>(), meter.history())
+        (0..120 step 4).forEach { meter.add(it * 1_000L, traffic(it)) }
+        val history = meter.history()
+        assertEquals(120_000L, history.last().at)
+        assertEquals(60_000L, history.first().at)
+        assertEquals(meter.speed(), history.last().speed)
+        meter.add(300_000, traffic(500))
+        assertEquals("nobody was looking", emptyList<SpeedMeter.Point>(), meter.history())
+    }
 }

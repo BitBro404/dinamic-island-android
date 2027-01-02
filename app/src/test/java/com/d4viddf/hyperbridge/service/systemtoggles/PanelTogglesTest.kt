@@ -48,4 +48,23 @@ class PanelTogglesTest {
         listOf(ToggleValue.ON, ToggleValue.RING).forEach { assertTrue(it.name, PanelToggles.isLit(it)) }
         listOf(ToggleValue.OFF, ToggleValue.SILENT, ToggleValue.VIBRATE, null).forEach { assertFalse("$it", PanelToggles.isLit(it)) }
     }
+
+    @Test
+    fun aTapShowsWhatComesNextBeforeTheSystemTells() {
+        assertEquals(ToggleValue.OFF, PanelToggles.next(SystemToggle.DO_NOT_DISTURB, ToggleValue.ON))
+        assertEquals(ToggleValue.ON, PanelToggles.next(SystemToggle.AUTO_BRIGHTNESS, ToggleValue.OFF))
+        assertEquals(ToggleValue.VIBRATE, PanelToggles.next(SystemToggle.RINGER, ToggleValue.RING))
+    }
+
+    @Test
+    fun onlyWhatTheAppChangesByItselfNeedsAPermission() {
+        fun needs(toggle: SystemToggle, value: ToggleValue?) = PanelToggles.needs(toggle, value)
+        assertEquals(PanelToggles.Access.WRITE, needs(SystemToggle.AUTO_BRIGHTNESS, ToggleValue.ON))
+        assertEquals(PanelToggles.Access.POLICY, needs(SystemToggle.DO_NOT_DISTURB, ToggleValue.OFF))
+        assertEquals(null, needs(SystemToggle.RINGER, ToggleValue.RING))
+        // Into silence and out of it.
+        assertEquals(PanelToggles.Access.POLICY, needs(SystemToggle.RINGER, ToggleValue.VIBRATE))
+        assertEquals(PanelToggles.Access.POLICY, needs(SystemToggle.RINGER, ToggleValue.SILENT))
+        assertEquals(null, needs(SystemToggle.WIFI, ToggleValue.ON))
+    }
 }

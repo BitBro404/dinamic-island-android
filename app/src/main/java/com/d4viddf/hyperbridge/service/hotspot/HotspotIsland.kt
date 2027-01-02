@@ -1,5 +1,8 @@
 package com.d4viddf.hyperbridge.service.hotspot
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
@@ -82,6 +85,9 @@ class HotspotIsland(private val context: Context) {
         }
 
         /** The unit the user chose. */
-        @Volatile var isMbps = true
+        var isMbps by mutableStateOf(true)
+
+        /** The card with two blocks instead of the graph. */
+        var isBlocks by mutableStateOf(false)
     }
 }

@@ -1193,3 +1193,28 @@ Siguiente paso: prueba real 167 (usuario).
 - [x] 177. Cierre de la app al abrir el clima: la hoja común se hizo desplazable y la tarjeta del clima ya lo era por dentro. El desplazamiento queda solo en el panel. 943 pruebas, 0 fallos; el usuario confirmó que el clima y el panel funcionan.
 
 Siguiente paso: ninguno en esta sección.
+
+## Hotspot e interruptores: comportamiento y aspecto (aprobado, 2027-01-02)
+Objetivo: que el hotspot se lea mejor y que los interruptores respondan al instante. Sin permisos, dependencias ni cambios de datos nuevos.
+Decisión del usuario: A por defecto en ambos y B elegible en los ajustes generales (claves `hotspot_blocks` y `panel_toggles_grouped`, sin cambio de esquema). Hotspot: A gráfica del último minuto (recomendada) o B bloques. Interruptores: A círculos de color (recomendada) o B dos grupos.
+- [x] 181. Prueba y código: historial de velocidad del último minuto en `SpeedMeter` (solo con A). Se llena solo con la isla a la vista.
+- [x] 182. Tarjeta del hotspot con el aspecto elegido. "Apagar" deja el fondo rojo y pasa a texto rojo.
+- [x] 183. "Midiendo…" en la tarjeta mientras no hay velocidad, en vez de "–".
+- [x] 184. Tocar la velocidad en la tarjeta cambia entre kbps y Mbps (ajuste que ya existe).
+- [x] 185. Interruptores con el aspecto elegido. Iconos oscuros sobre color, contraste mínimo 3.
+- [x] 186. Vibración corta al tocar y cambio visible al instante; si el sistema no lo acepta, vuelve al estado real.
+- [x] 187. "Falta permiso" para los que aún no pueden cambiar (brillo automático, No molestar), dicho también al lector de pantalla.
+- [x] 188. Medir el consumo con el hotspot a la vista y buscar la causa de los picos con otra app abierta.
+- [x] 189. Suite completa, `assembleRelease`, instalar sin `force-stop` y prueba del usuario.
+Archivos: `HotspotViews.kt`, `SpeedMeter.kt`, `TogglesGrid.kt`, `PanelToggles.kt`, textos y sus pruebas.
+Riesgos: la gráfica dibuja un fotograma más cada 4 s con la tarjeta abierta; los colores nuevos salen de la base visual actual y necesitan el sí del usuario.
+
+### Estado (2027-01-02)
+- Rama `feat/hotspot-looks`. 946 pruebas, 0 fallos; instalada; accesibilidad activa; 0 cierres.
+- Con el hotspot apagado y TikTok delante: 130 y 40 ms cada 20 s, sin cuadros dibujados. Los picos no se repitieron; su causa sigue sin conocerse. 
+- Con el hotspot encendido y TikTok delante: media de 1,6 % de un núcleo en un minuto (970 ms) y 1,5 % en otro tramo de 45 s (670 ms). Cada lectura, una cada 4 s, cuesta unos 45 ms y dibuja 2 cuadros. Los tramos altos (460 ms/15 s) coinciden con 32-36 cuadros seguidos, propios de una animación de la cápsula. 108 MB PSS.
+- No se repitió el pico de 1210 ms/15 s, medido poco después de instalar; que fuera por animaciones y la compilación tras instalar es una hipótesis.
+
+El usuario confirmó que los diseños A y B se ven bien.
+
+Siguiente paso: ninguno en esta sección.

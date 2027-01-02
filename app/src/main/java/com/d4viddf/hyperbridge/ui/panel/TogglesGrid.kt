@@ -1,5 +1,9 @@
 package com.d4viddf.hyperbridge.ui.panel
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.platform.LocalView
+import com.d4viddf.hyperbridge.data.AppPreferences
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -64,21 +68,42 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** White on it has a contrast of 5. */
-private val Lit = Color(0xFF0067D6)
+private val Blue = Color(0xFF0A84FF)
+private val Green = Color(0xFF34C759)
+private val Yellow = Color(0xFFFFD60A)
+private val Orange = Color(0xFFFF9F0A)
+private val Purple = Color(0xFFA78BFA)
+/** A switch that is off, on a tile. */
+private val Off = Color(0xFF3A3A3C)
 private const val READ_MS = 1_000L
 /** What Do Not Disturb takes to tell that it is off. */
 private const val SETTLE_MS = 400L
 
-/** The switches of the system, as in the control center of Xiaomi: four big ones and the rest round. */
+/** Black stands out on all of them. */
+private fun accent(toggle: SystemToggle): Color = when (toggle) {
+    SystemToggle.WIFI, SystemToggle.BLUETOOTH, SystemToggle.NFC, SystemToggle.LOCATION -> Blue
+    SystemToggle.MOBILE_DATA, SystemToggle.HOTSPOT -> Green
+    SystemToggle.BATTERY_SAVER, SystemToggle.AUTO_BRIGHTNESS -> Yellow
+    SystemToggle.AIRPLANE_MODE, SystemToggle.RINGER -> Orange
+    SystemToggle.DO_NOT_DISTURB -> Purple
+}
+
+/** The switches of the system: four wide ones and the rest round, as in the control center of Xiaomi, or all round in two groups. */
 @Composable
 internal fun TogglesGrid() {
     val context = LocalContext.current
+    val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val reader = remember { SystemToggleReader(context) }
+    val isGrouped by remember { AppPreferences(context).panelTogglesGroupedFlow }.collectAsState(initial = false)
     var values by remember { mutableStateOf(emptyMap<SystemToggle, ToggleValue?>()) }
-    suspend fun read() { values = withContext(Dispatchers.IO) { SystemToggle.entries.associateWith(reader::value) } }
+    var locked by remember { mutableStateOf(emptySet<SystemToggle>()) }
+    suspend fun read() {
+        val now = withContext(Dispatchers.IO) { SystemToggle.entries.associateWith(reader::value) }
+        values = now
+        locked = now.filter { (toggle, value) -> !context.allows(PanelToggles.needs(toggle, value)) }.keys
+    }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -89,45 +114,84 @@ internal fun TogglesGrid() {
     }
 
     @Composable
-    fun Modifier.toggle(toggle: SystemToggle, shape: Shape): Modifier {
+    fun Modifier.toggle(toggle: SystemToggle, shape: Shape, color: Color): Modifier {
         val value = values[toggle]
         val name = stringResource(if (value == null) SystemToggleTranslator.nameRes(toggle) else SystemToggleTranslator.textRes(SystemToggleEvent(toggle, value)))
+        val needsAccess = if (toggle in locked) ". " + stringResource(R.string.panel_toggle_locked) else ""
         return clip(shape)
-            .background(if (PanelToggles.isLit(value)) Lit else Tile)
+            .background(color)
             .combinedClickable(
                 role = Role.Button,
                 onLongClickLabel = stringResource(R.string.panel_toggle_settings),
                 onLongClick = { context.open(PanelToggles.settings(toggle)) },
                 onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    // Shown at once; what the system says comes after.
+                    if (PanelToggles.opens(toggle, value) == null && toggle !in locked) values = values + (toggle to PanelToggles.next(toggle, value))
                     scope.launch {
                         context.tap(toggle, value, reader)
                         read()
                     }
                 }
             )
-            .semantics { contentDescription = name }
+            .semantics { contentDescription = name + needsAccess }
     }
+
+    fun color(toggle: SystemToggle, off: Color) = if (PanelToggles.isLit(values[toggle])) accent(toggle) else off
 
     @Composable
     fun ToggleIcon(toggle: SystemToggle) = Icon(
         painterResource(SystemToggleTranslator.iconRes(SystemToggleEvent(toggle, values[toggle] ?: ToggleValue.OFF))),
-        contentDescription = null, Modifier.size(24.dp), tint = Color.White
+        contentDescription = null, Modifier.size(24.dp), tint = if (PanelToggles.isLit(values[toggle])) Color.Black else Color.White
     )
 
+    // The name and the state are already in the description of the button.
+    @Composable
+    fun RoundLabel(text: Int, detail: String?) = Column(Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(stringResource(text), color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        detail?.let { Text(it, color = Soft, fontSize = 11.sp, lineHeight = 13.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    }
+
+    /** Null is the torch, which is not a setting. */
+    @Composable
+    fun RowScope.Round(toggle: SystemToggle?, off: Color) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (toggle == null) {
+                if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) return@Column
+                TorchButton(off = off)
+                RoundLabel(R.string.panel_torch, null)
+                return@Column
+            }
+            Box(Modifier.size(48.dp).toggle(toggle, CircleShape, color(toggle, off)), contentAlignment = Alignment.Center) { ToggleIcon(toggle) }
+            val name = if (toggle == SystemToggle.RINGER) SystemToggleTranslator.textRes(SystemToggleEvent(toggle, values[toggle] ?: ToggleValue.RING)) else shortName(toggle)
+            val state = if (toggle in PanelToggles.BIG) stateText(toggle, values[toggle]) else null
+            RoundLabel(name, if (toggle in locked) stringResource(R.string.panel_toggle_locked) else state)
+        }
+    }
+
+    if (isGrouped) {
+        listOf(PanelToggles.BIG, PanelToggles.ROUND + null).forEach { group ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Tile).padding(horizontal = 8.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                group.chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { Round(it, Off) } } }
+            }
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         PanelToggles.BIG.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { toggle ->
                     Row(
-                        Modifier.weight(1f).heightIn(min = 60.dp).toggle(toggle, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                        Modifier.weight(1f).heightIn(min = 60.dp).toggle(toggle, RoundedCornerShape(24.dp), Tile).padding(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ToggleIcon(toggle)
-                        // The name and the state are already in the description of the button.
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(color(toggle, Off)), contentAlignment = Alignment.Center) { ToggleIcon(toggle) }
                         Column(Modifier.clearAndSetSemantics {}) {
-                            val name = if (toggle == SystemToggle.HOTSPOT) R.string.panel_hotspot else SystemToggleTranslator.nameRes(toggle)
-                            Text(stringResource(name), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            stateText(toggle, values[toggle])?.let { Text(it, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            Text(stringResource(shortName(toggle)), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            stateText(toggle, values[toggle])?.let { Text(it, color = Soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
                     }
                 }
@@ -135,28 +199,18 @@ internal fun TogglesGrid() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Null is the torch, which is not a setting.
-        (PanelToggles.ROUND + null).chunked(4).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { toggle ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (toggle != null) Box(Modifier.size(48.dp).toggle(toggle, CircleShape), contentAlignment = Alignment.Center) { ToggleIcon(toggle) }
-                        else if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) return@Column
-                        else TorchButton(Lit)
-                        val name = when (toggle) {
-                            null -> R.string.panel_torch
-                            SystemToggle.RINGER -> SystemToggleTranslator.textRes(SystemToggleEvent(toggle, values[toggle] ?: ToggleValue.RING))
-                            else -> SystemToggleTranslator.nameRes(toggle)
-                        }
-                        Text(
-                            stringResource(name), Modifier.clearAndSetSemantics {}, color = Color.White, fontSize = 11.sp, lineHeight = 13.sp,
-                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
+        (PanelToggles.ROUND + null).chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { Round(it, Tile) } } }
     }
+}
+
+private val Soft = Color(0xFFAEAEB2)
+
+private fun shortName(toggle: SystemToggle): Int = if (toggle == SystemToggle.HOTSPOT) R.string.panel_hotspot else SystemToggleTranslator.nameRes(toggle)
+
+private fun Context.allows(access: PanelToggles.Access?): Boolean = when (access) {
+    PanelToggles.Access.WRITE -> Settings.System.canWrite(this)
+    PanelToggles.Access.POLICY -> getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+    null -> true
 }
 
 @Composable
@@ -170,8 +224,9 @@ private fun stateText(toggle: SystemToggle, value: ToggleValue?): String? {
 /** Changes [toggle], or opens what does it. Asks for a permission only when it is needed. */
 private suspend fun Context.tap(toggle: SystemToggle, value: ToggleValue?, reader: SystemToggleReader) {
     PanelToggles.opens(toggle, value)?.let { return open(it, fallback = PanelToggles.settings(toggle)) }
+    val access = PanelToggles.needs(toggle, value)
+    if (!allows(access)) return if (access == PanelToggles.Access.WRITE) ask(Settings.ACTION_MANAGE_WRITE_SETTINGS, R.string.panel_needs_write) else askForPolicy()
     if (toggle == SystemToggle.AUTO_BRIGHTNESS) {
-        if (!Settings.System.canWrite(this)) return ask(Settings.ACTION_MANAGE_WRITE_SETTINGS, R.string.panel_needs_write)
         val mode = if (value == ToggleValue.ON) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
         Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, mode)
         return
@@ -179,8 +234,6 @@ private suspend fun Context.tap(toggle: SystemToggle, value: ToggleValue?, reade
     val notifications = getSystemService(NotificationManager::class.java)
     if (toggle == SystemToggle.RINGER) {
         val next = PanelToggles.nextRinger(value)
-        // Silence goes in and out through Do Not Disturb.
-        if (ToggleValue.SILENT in listOf(value, next) && !notifications.isNotificationPolicyAccessGranted) return askForPolicy()
         val mode = when (next) {
             ToggleValue.VIBRATE -> AudioManager.RINGER_MODE_VIBRATE
             ToggleValue.SILENT -> AudioManager.RINGER_MODE_SILENT
@@ -189,7 +242,6 @@ private suspend fun Context.tap(toggle: SystemToggle, value: ToggleValue?, reade
         runCatching { getSystemService(AudioManager::class.java).ringerMode = mode }.onFailure { askForPolicy() }
         return
     }
-    if (!notifications.isNotificationPolicyAccessGranted) return askForPolicy()
     val wanted = if (value == ToggleValue.ON) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY
     notifications.setInterruptionFilter(wanted)
     delay(SETTLE_MS)

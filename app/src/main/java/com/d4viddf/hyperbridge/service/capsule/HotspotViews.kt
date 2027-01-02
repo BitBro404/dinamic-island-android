@@ -1,5 +1,17 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.d4viddf.hyperbridge.data.AppPreferences
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -61,15 +73,15 @@ private val CapsuleIsland.devices: Int? get() =
 
 /** Reads only while it is on the capsule. */
 @Composable
-private fun hotspotSpeed(): SpeedMeter.Speed? {
-    val speed by produceState(meter.speed()) {
+private fun <T> reading(read: () -> T): T {
+    val value by produceState(read()) {
         while (true) {
             withContext(Dispatchers.IO) { meter.add(SystemClock.elapsedRealtime(), Hotspot.traffic()) }
-            value = meter.speed()
+            value = read()
             delay(READ_MS)
         }
     }
-    return speed
+    return value
 }
 
 @Composable
@@ -88,7 +100,7 @@ internal fun RowScope.HotspotSide(island: CapsuleIsland, isLeft: Boolean, side: 
         island.devices?.let { RestText("$it", with(density) { (height * 0.38f * side.textSize / 100).toSp() }, TextAlign.End, color = color) }
         return
     }
-    val speed = hotspotSpeed()
+    val speed = reading(meter::speed)
     val size = with(density) { (height * 0.3f * side.textSize / 100).toSp() }
     Column(Modifier.weight(1f)) {
         listOf("↓ " to speed?.download, "↑ " to speed?.upload).forEach { (arrow, bits) ->
@@ -101,49 +113,121 @@ internal fun RowScope.HotspotSide(island: CapsuleIsland, isLeft: Boolean, side: 
     }
 }
 
-internal val HOTSPOT_CARD_HEIGHT = 234.dp
+internal val HOTSPOT_CARD_HEIGHT get() = if (HotspotIsland.isBlocks) 268.dp else 254.dp
+
+private val Download = Color(0xFF34C759)
+private val Upload = Color(0xFF64A8FF)
+private val TurnOff = Color(0xFFFF8A80)
 
 @Composable
 internal fun HotspotCard(island: CapsuleIsland, modifier: Modifier, onHide: () -> Unit, onTurnOff: () -> Unit) {
     val context = LocalContext.current
     val ink = LocalInk.current
-    val speed = hotspotSpeed()
+    val history = reading(meter::history)
+    val speed = history.lastOrNull()?.speed
+    val start = HotspotIsland.start
+    // Read again with each new speed.
+    val used = remember(history, start) {
+        start?.let { Formatter.formatShortFileSize(context, (Hotspot.traffic().total - it.traffic.total).coerceAtLeast(0)) }
+    }
+    val since = start?.let { DateFormat.getTimeFormat(context).format(it.at) }
     Column(modifier, verticalArrangement = Arrangement.SpaceBetween) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picture(island.pictures[island.content.cardPic], 26.dp, CircleShape)
-            Text(island.content.title.orEmpty(), Modifier.weight(1f), color = ink.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            island.content.detail?.let { Text(it, color = ink.soft, fontSize = 13.sp, maxLines = 1) }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            listOf(R.string.hotspot_download to speed?.download, R.string.hotspot_upload to speed?.upload).forEach { (label, bits) ->
+        if (HotspotIsland.isBlocks) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Picture(island.pictures[island.content.cardPic], 26.dp, CircleShape)
+                Title(island, Modifier.weight(1f))
+                island.content.detail?.let { Text(it, color = ink.soft, fontSize = 13.sp, maxLines = 1) }
+            }
+            Row(Modifier.fillMaxWidth().changesUnit(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Block("↓ ", R.string.hotspot_download, speed?.download, Download)
+                Block("↑ ", R.string.hotspot_upload, speed?.upload, Upload)
+            }
+            Text(
+                if (since == null || used == null) "" else stringResource(R.string.hotspot_used, since, used),
+                color = ink.soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(Download), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_toggle_hotspot), contentDescription = null, Modifier.size(22.dp), tint = Color.Black)
+                }
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(label), color = ink.soft, fontSize = 13.sp, maxLines = 1)
-                    Text(speedText(bits), color = ink.main, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Title(island)
+                    val data = if (since == null || used == null) null else stringResource(R.string.hotspot_used_short, used, since)
+                    Text(listOfNotNull(island.content.detail, data).joinToString(" · "), color = ink.soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Graph(history, Modifier.fillMaxWidth().height(48.dp))
+            Row(Modifier.fillMaxWidth().changesUnit()) {
+                if (speed == null) Text(stringResource(R.string.hotspot_measuring), color = ink.soft, fontSize = 16.sp, maxLines = 1)
+                else listOf(Triple("↓ ", speed.download, Download), Triple("↑ ", speed.upload, Upload)).forEach { (arrow, bits, color) ->
+                    Row(Modifier.weight(1f)) {
+                        Text(arrow, color = ink.accent(color), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(speedText(bits), color = ink.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
             }
         }
-        val start = HotspotIsland.start
-        // Read again with each new speed.
-        val used = remember(speed, start) { Hotspot.traffic().let { it.downloaded + it.uploaded } - (start?.traffic?.let { it.downloaded + it.uploaded } ?: 0) }
-        Text(
-            start?.let { stringResource(R.string.hotspot_used, DateFormat.getTimeFormat(context).format(it.at), Formatter.formatShortFileSize(context, used.coerceAtLeast(0))) }.orEmpty(),
-            color = ink.soft, fontSize = 13.sp, maxLines = 1
-        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardAction(R.string.hotspot_hide, ink.tile, ink.main, onHide)
+            CardAction(R.string.hotspot_hide, ink.main, onHide)
             // Android only lets its own apps turn it off, so this opens the screen with the switch.
-            CardAction(R.string.hotspot_turn_off, TurnOff, Color.White, onTurnOff)
+            CardAction(R.string.hotspot_turn_off, ink.accent(TurnOff), onTurnOff)
         }
     }
 }
 
-/** White on it has a contrast of 5. */
-private val TurnOff = Color(0xFFC62828)
+@Composable
+private fun Title(island: CapsuleIsland, modifier: Modifier = Modifier) =
+    Text(island.content.title.orEmpty(), modifier, color = LocalInk.current.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+
+/** A tap goes from kbps to Mbps and back. */
+@Composable
+private fun Modifier.changesUnit(): Modifier {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    return clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = stringResource(R.string.hotspot_change_unit), role = Role.Button) {
+        HotspotIsland.isMbps = !HotspotIsland.isMbps
+        scope.launch { AppPreferences(context).setHotspotMbps(HotspotIsland.isMbps) }
+    }
+}
 
 @Composable
-private fun RowScope.CardAction(label: Int, fill: Color, color: Color, onClick: () -> Unit) {
+private fun RowScope.Block(arrow: String, label: Int, bits: Long?, color: Color) {
+    val ink = LocalInk.current
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(ink.tile).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text(arrow + stringResource(label), color = ink.accent(color), fontSize = 13.sp, maxLines = 1)
+        if (bits == null) Text(stringResource(R.string.hotspot_measuring), color = ink.soft, fontSize = 20.sp, maxLines = 1)
+        else Text(speedText(bits), color = ink.main, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** The last minute, with now at the right. The numbers below say the same to a screen reader. */
+@Composable
+private fun Graph(history: List<SpeedMeter.Point>, modifier: Modifier) {
+    val ink = LocalInk.current
+    Canvas(modifier) {
+        val stroke = 2.dp.toPx()
+        drawLine(ink.tile, Offset(0f, size.height - stroke / 2), Offset(size.width, size.height - stroke / 2), stroke)
+        val now = history.lastOrNull()?.at ?: return@Canvas
+        val top = history.maxOf { maxOf(it.speed.download, it.speed.upload) }.coerceAtLeast(1)
+        fun line(color: Color, bits: (SpeedMeter.Speed) -> Long) {
+            val path = Path()
+            history.forEachIndexed { index, point ->
+                val x = size.width * (1 - (now - point.at).toFloat() / SpeedMeter.HISTORY_MS)
+                val y = size.height - stroke - (size.height - stroke * 2) * bits(point.speed) / top
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, ink.accent(color), style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        line(Upload) { it.upload }
+        line(Download) { it.download }
+    }
+}
+
+@Composable
+private fun RowScope.CardAction(label: Int, color: Color, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).height(48.dp).clip(CircleShape).background(fill).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.weight(1f).height(48.dp).clip(CircleShape).background(LocalInk.current.tile).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) { Text(stringResource(label), color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
 }

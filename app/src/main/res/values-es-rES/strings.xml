@@ -2358,6 +2358,14 @@
     <string name="hotspot_upload">Carga</string>
     <string name="hotspot_hide">Ocultar</string>
     <string name="hotspot_turn_off">Apagar en Ajustes</string>
+    <string name="hotspot_used_short">%1$s desde las %2$s</string>
+    <string name="hotspot_measuring">Midiendo…</string>
+    <string name="hotspot_change_unit">Cambiar la unidad</string>
+    <string name="hotspot_look_graph">Gráfica</string>
+    <string name="hotspot_look_blocks">Bloques</string>
+    <string name="panel_toggle_locked">Falta permiso</string>
+    <string name="panel_grouped_title">Interruptores en dos grupos</string>
+    <string name="panel_grouped_desc">En el panel rápido, todos redondos. Apagado, los cuatro principales son anchos.</string>
     <string name="hotspot_used">Datos móviles desde las %1$s: %2$s</string>
     <plurals name="hotspot_devices">
         <item quantity="one">%d equipo conectado</item>

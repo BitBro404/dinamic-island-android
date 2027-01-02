@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.ui.screens.settings
 
+import androidx.compose.material.icons.outlined.ToggleOn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -127,6 +128,8 @@ fun GlobalSettingsScreen(
             Spacer(Modifier.height(16.dp))
             HotspotCard()
             Spacer(Modifier.height(16.dp))
+            PanelTogglesCard()
+            Spacer(Modifier.height(16.dp))
 
             // Group 2: Permanent Island, Smart Actions and discount keywords
             ListOptionCard(
@@ -207,6 +210,7 @@ private fun HotspotCard() {
     val scope = rememberCoroutineScope()
     val isOn by preferences.hotspotIslandFlow.collectAsState(initial = true)
     val isMbps by preferences.hotspotMbpsFlow.collectAsState(initial = true)
+    val isBlocks by preferences.hotspotBlocksFlow.collectAsState(initial = false)
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         shape = RoundedCornerShape(24.dp)
@@ -227,6 +231,35 @@ private fun HotspotCard() {
                 )
             }
         }
+        if (isOn) Row(Modifier.padding(start = 76.dp, end = 20.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(R.string.hotspot_look_graph to false, R.string.hotspot_look_blocks to true).forEach { (look, option) ->
+                FilterChip(
+                    selected = option == isBlocks,
+                    onClick = { scope.launch { preferences.setHotspotBlocks(option) } },
+                    label = { Text(stringResource(look)) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanelTogglesCard() {
+    val context = LocalContext.current
+    val preferences = remember { AppPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val isGrouped by preferences.panelTogglesGroupedFlow.collectAsState(initial = false)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(24.dp)
+    ) {
+        SettingsSwitchItem(
+            icon = Icons.Outlined.ToggleOn,
+            title = stringResource(R.string.panel_grouped_title),
+            subtitle = stringResource(R.string.panel_grouped_desc),
+            checked = isGrouped,
+            onCheckedChange = { scope.launch { preferences.setPanelTogglesGrouped(it) } }
+        )
     }
 }
 

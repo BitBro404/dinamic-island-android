@@ -340,7 +340,7 @@ internal fun AppButton(packageName: String, shape: Shape, onLongClick: (() -> Un
 }
 
 @Composable
-internal fun TorchButton(accent: Color = Color.White) {
+internal fun TorchButton(accent: Color = Color.White, off: Color = LocalInk.current.tile) {
     val context = LocalContext.current
     val camera = remember { context.getSystemService(CameraManager::class.java) }
     val torchId = remember {
@@ -365,7 +365,7 @@ internal fun TorchButton(accent: Color = Color.White) {
         onClick = { runCatching { camera.setTorchMode(torchId, !on) } },
         modifier = Modifier.size(48.dp),
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = if (on) accent else LocalInk.current.tile,
+            containerColor = if (on) accent else off,
             contentColor = if (on) Ink.on(accent).main else LocalInk.current.main
         )
     ) { Icon(Icons.Rounded.FlashlightOn, stringResource(R.string.panel_torch)) }

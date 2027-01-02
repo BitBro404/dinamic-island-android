@@ -25,6 +25,23 @@ object PanelToggles {
         else -> toggle.settingsAction ?: Settings.ACTION_SETTINGS
     }
 
+    enum class Access { WRITE, POLICY }
+
+    /** What the user has to allow before a tap works. */
+    fun needs(toggle: SystemToggle, value: ToggleValue?): Access? = when (toggle) {
+        SystemToggle.AUTO_BRIGHTNESS -> Access.WRITE
+        SystemToggle.DO_NOT_DISTURB -> Access.POLICY
+        // Silence goes in and out through Do Not Disturb.
+        SystemToggle.RINGER -> Access.POLICY.takeIf { ToggleValue.SILENT in listOf(value, nextRinger(value)) }
+        else -> null
+    }
+
+    fun next(toggle: SystemToggle, value: ToggleValue?): ToggleValue = when {
+        toggle == SystemToggle.RINGER -> nextRinger(value)
+        value == ToggleValue.ON -> ToggleValue.OFF
+        else -> ToggleValue.ON
+    }
+
     fun nextRinger(value: ToggleValue?): ToggleValue = when (value) {
         ToggleValue.RING -> ToggleValue.VIBRATE
         ToggleValue.VIBRATE -> ToggleValue.SILENT

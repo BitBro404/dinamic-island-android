@@ -22,3 +22,5 @@
 - La señal `WIFI_AP_STATE_CHANGED` (hotspot encendido o apagado) solo llega con `ACCESS_WIFI_STATE`; sin él Android la descarta sin error en la app. Se ve en `dumpsys activity broadcasts`.
 - Android conserva un aviso pospuesto aunque su app ya lo haya quitado: no basta con que esté en `snoozedNotifications` para darlo por vigente.
 - Una app normal no puede apagar el hotspot (`TETHER_PRIVILEGED`): hay que abrir `TETHER_SETTINGS`.
+- Aspecto del hotspot y de los interruptores del panel: el usuario eligió gráfica y círculos de color por defecto, con bloques y dos grupos elegibles en los ajustes generales.
+- Consumo de referencia con el hotspot a la vista: 1,5-1,6 % de un núcleo. Medir pasados unos minutos de instalar: justo después salen picos más altos.

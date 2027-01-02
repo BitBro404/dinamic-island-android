@@ -13,25 +13,38 @@ object CapsulePolicy {
     fun isShown(enabled: Boolean, islandsOnHyperOs: Boolean, isUpright: Boolean, isUnlocked: Boolean): Boolean =
         enabled && !islandsOnHyperOs && isUpright && isUnlocked
 
-    /** The first one is drawn big and the second as a bubble. The highest level leads, and the newest within it. */
-    fun order(islands: List<Island>, musicSince: Long?, hasWeather: Boolean): List<Slot> {
-        val (background, notices) = islands.sortedWith(compareBy<Island> { it.level }.thenByDescending { it.since })
-            .partition { it.level == NoticeLevel.BACKGROUND }
-        return notices.map { Slot(Kind.ISLAND, it.id) } + listOfNotNull(Slot(Kind.MUSIC).takeIf { musicSince != null }) +
-            background.map { Slot(Kind.ISLAND, it.id) } + listOfNotNull(Slot(Kind.WEATHER).takeIf { hasWeather })
+    /** How long something new stays in front before it takes its place. */
+    const val ARRIVAL_MS = 6_000L
+
+    /** The first one is drawn big and the second as a bubble. The first of [levels] leads, and the newest within it. */
+    fun order(islands: List<Island>, musicSince: Long?, hasWeather: Boolean, levels: List<NoticeLevel> = NoticeLevel.entries): List<Slot> {
+        val slots = islands.sortedByDescending { it.since }.map { it.level to Slot(Kind.ISLAND, it.id) } +
+            listOfNotNull((NoticeLevel.MUSIC to Slot(Kind.MUSIC)).takeIf { musicSince != null })
+        return slots.sortedBy { levels.indexOf(it.first) }.map { it.second } + listOfNotNull(Slot(Kind.WEATHER).takeIf { hasWeather })
     }
 
     /**
-     * The user brought [chosen] to the front at [chosenAt]. It stays there until something new of its level or higher
-     * arrives. Music is only above the notices of the background, which never take the front, and the weather.
+     * What arrives leads for a moment, whatever its level, unless there is a call. Then the one the user brought to the
+     * front at [chosenAt] does, until something new of its level or higher arrives. Notices of the background never take the front.
      */
-    fun lead(islands: List<Island>, musicSince: Long?, hasWeather: Boolean, chosen: Slot?, chosenAt: Long): List<Slot> {
-        val slots = order(islands, musicSince, hasWeather)
+    fun lead(
+        islands: List<Island>, musicSince: Long?, hasWeather: Boolean, chosen: Slot?, chosenAt: Long,
+        levels: List<NoticeLevel> = NoticeLevel.entries, now: Long = Long.MAX_VALUE
+    ): List<Slot> {
+        val slots = order(islands, musicSince, hasWeather, levels)
+        val new = islands.filter { it.since > chosenAt && it.level != NoticeLevel.BACKGROUND }
+        if (islands.none { it.level == NoticeLevel.CALL }) new.filter { now - it.since < ARRIVAL_MS }.maxByOrNull { it.since }?.let {
+            val arrived = Slot(Kind.ISLAND, it.id)
+            return listOf(arrived) + (slots - arrived)
+        }
         if (chosen == null || chosen !in slots) return slots
-        val level = islands.firstOrNull { chosen == Slot(Kind.ISLAND, it.id) }?.level
-        val isOvertaken = islands.any {
-            it.id != chosen.id && it.since > chosenAt && it.level != NoticeLevel.BACKGROUND && (level == null || it.level <= level)
-        } || (chosen.kind == Kind.WEATHER || level == NoticeLevel.BACKGROUND) && musicSince != null && musicSince > chosenAt
+        val rank = when (chosen.kind) {
+            Kind.ISLAND -> levels.indexOf(islands.first { it.id == chosen.id }.level)
+            Kind.MUSIC -> levels.indexOf(NoticeLevel.MUSIC)
+            Kind.WEATHER -> levels.size
+        }
+        val isOvertaken = new.any { Slot(Kind.ISLAND, it.id) != chosen && levels.indexOf(it.level) <= rank } ||
+            musicSince != null && musicSince > chosenAt && levels.indexOf(NoticeLevel.MUSIC) < rank
         return if (isOvertaken) slots else listOf(chosen) + (slots - chosen)
     }
 

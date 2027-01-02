@@ -4,17 +4,19 @@ import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.models.NotificationType
 
 /**
- * Who gets the focus of the capsule: the first one goes before the rest, however old it is. Music comes after all but
- * [BACKGROUND], and weather is the last. [labelRes] is only there for those the user can give to an app.
+ * Who gets the focus of the capsule, in the usual order, which the user can change: the first one goes before the rest,
+ * however old it is. Weather is always there, so it comes after all of them.
  */
-enum class NoticeLevel(val labelRes: Int? = null) {
-    CALL,
+enum class NoticeLevel(val labelRes: Int) {
+    CALL(R.string.capsule_tint_call),
     WORK(R.string.notice_level_work),
     SOCIAL(R.string.notice_level_social),
     GOOGLE(R.string.notice_level_google),
     SYSTEM(R.string.notice_level_system),
+    MUSIC(R.string.capsule_tint_music),
+    CHARGING(R.string.capsule_tint_charging),
     /** There for as long as something is on, such as USB debugging. */
-    BACKGROUND;
+    BACKGROUND(R.string.notice_level_permanent);
 
     companion object {
         /** It sends notices of Google, such as the ones of Wallet, and has no icon in the launcher. */
@@ -55,7 +57,22 @@ enum class NoticeLevel(val labelRes: Int? = null) {
         fun isSocialMessage(packageName: String, isOngoing: Boolean, isGroupSummary: Boolean): Boolean =
             !isOngoing && !isGroupSummary && of(null, packageName) == SOCIAL
 
-        val choosable = entries.filter { it.labelRes != null }
+        /** The ones the user can give to an app. */
+        val choosable = listOf(WORK, SOCIAL, GOOGLE, SYSTEM)
+
+        /** A call always goes first. */
+        val movable = entries - CALL
+
+        fun encodeOrder(order: List<NoticeLevel>): String = order.joinToString(",") { it.name }
+
+        /** One that is missing goes after the one that is before it in the usual order. */
+        fun decodeOrder(saved: String?): List<NoticeLevel> {
+            val kept = saved.orEmpty().split(',').mapNotNull { name -> movable.find { it.name == name } }.distinct()
+            return listOf(CALL) + movable.filter { it !in kept }.fold(kept) { order, missing ->
+                val at = order.indexOf(movable.takeWhile { it != missing }.lastOrNull { it in order }) + 1
+                order.take(at) + missing + order.drop(at)
+            }
+        }
 
         fun encode(chosen: Map<String, NoticeLevel>): String = chosen.entries.joinToString(",") { "${it.key}=${it.value.name}" }
 

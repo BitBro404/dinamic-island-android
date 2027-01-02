@@ -803,3 +803,49 @@ Estado: programado en `SocialAds` e instalado. 885 pruebas, 0 fallos. Siguiente 
 Fallo encontrado (2027-01-01 20:19): tocar un aviso de Instagram no abría la app.
 - Causa: Instagram vuelve a publicar el mismo aviso 1,2 s después en el canal `badging` y cancela el enlace anterior (`PendingIntent canceled`). La isla guardaba el viejo.
 - Solución: si el enlace ya no vale, `openSource` usa el del aviso actual y, si no, abre la app. Lo mismo al responder (`currentReply`).
+
+## Carga fija y pantalla de prioridades (aprobado 2027-01-01, diseño de carga B)
+
+### Hechos
+- El clima no gana a la carga: ya es el último en `CapsulePolicy.order`. `ChargingIslandController` retira la tarjeta a los 6 s de enchufar (`VISIBLE_MS`) y, sin nada más que mostrar, queda el clima.
+- Visto en el teléfono: cargando por USB, con la tarjeta de carga encendida en los ajustes, la píldora mostraba la depuración USB y no la carga.
+- El orden está fijo en el código: llamadas, trabajo e IA, mensajes y redes, Google, resto, música, permanentes y clima. "Nivel de las apps" solo cambia de grupo una app, no el orden de los grupos.
+- La tarjeta de carga cuenta ahora como "Resto".
+
+### Supuesto
+- "Tarjetas" son los grupos que compiten por la píldora, no las tarjetas propias del usuario.
+
+### Diseño
+- Regla de llegada (pedida por el usuario): lo que llega pasa delante 6 s, también si su grupo está por debajo, y lo que había queda en la burbuja. Después manda el orden elegido y lo nuevo pasa a la burbuja. Nunca pasa por delante de una llamada. Los permanentes no la usan. Un aviso que se repite sin novedad tampoco.
+- Carga: nuevo grupo `CHARGING`, que usa la misma regla al enchufar y se queda en su puesto hasta desenchufar. Pasados los 6 s no se consulta cada 5 s: se actualiza con los avisos de batería del sistema.
+- Cada cosa es una tarjeta aparte y se recorre deslizando a izquierda o derecha, como ahora.
+- Diseño de la carga en la cápsula: aviso de cargando y círculo de progreso. Propuestas: A icono y círculo; B "Cargando" y círculo; C icono, porcentaje y círculo. Vatios y tiempo restante, en un ajuste apagado de fábrica. Sin ellos solo se redibuja cuando cambia el porcentaje o el estado.
+- Solo con la cápsula propia visible. Apagada u oculta (apaisado, bloqueo), la carga sigue durando 6 s y no se pasa a la isla de HyperOS.
+- Orden de fábrica: llamadas, trabajo e IA, mensajes y redes, Google, resto, música, carga, permanentes, clima.
+- "Nivel de las apps" pasa a llamarse "Prioridades": arriba, la lista de grupos con botones de subir y bajar y "Restablecer"; debajo, las apps como ahora.
+- Llamadas fijas al principio y clima fijo al final: el clima está siempre, así que por encima de otro grupo lo taparía para siempre.
+- Un grupo por encima de la música le quita el sitio; por debajo, se ve deslizando. Los permanentes siguen sin interrumpir lo que el usuario eligió al deslizar.
+- El orden se guarda como texto en los ajustes existentes (sin cambio de esquema) y entra en la copia de seguridad con las prioridades. Un grupo desconocido se ignora; uno que falta vuelve a su sitio de fábrica.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 122. `NoticeLevel`: grupos `MUSIC` y `CHARGING`, orden de fábrica, leer y guardar el orden. Pruebas: vacío, dañado, repetido, grupo que falta, llamadas y clima fijos
+- [x] 123. `CapsulePolicy.order` y `lead` con el orden elegido y la regla de llegada. Pruebas: las actuales con el orden de fábrica; mensaje nuevo sobre música 6 s y luego burbuja; llamada nunca tapada; carga sobre clima y permanentes; elección al deslizar (122)
+- [x] 124. Carga: quedarse tras los 6 s, sin consulta periódica, y no pasar a HyperOS. Diseño elegido y ajuste de vatios y tiempo, apagado de fábrica. Pruebas de `ChargingAnnouncement` y del nivel (122)
+- [x] 125. Ajuste `NOTICE_ORDER`, su uso en el servicio y en `BackupManager` e `ImportPreviewScreen`. Pruebas en `AppPreferencesCacheTest` (122)
+- [x] 126. Lista en `AppLevelsScreen`, textos en `values` y `values-es-rES`, nombre nuevo en el menú (125)
+- [~] 127. Suite, `assembleRelease`, instalación y prueba con el cargador (123-126)
+
+### Criterios de aceptación
+- Enchufado y sin otra cosa, la píldora muestra la carga hasta desenchufar; luego vuelve el clima.
+- Cambiar el orden se nota al momento en la píldora y se conserva al reiniciar la app.
+- Sin tocar nada, el resto del orden queda como ahora.
+
+### Riesgos
+- Varios mensajes seguidos mantienen los mensajes delante, porque cada uno cuenta sus 6 s.
+- Con vatios y tiempo encendidos, más gasto mientras carga.
+
+### Exclusiones
+- Arrastrar para ordenar, cambiar la pantalla de carga de HyperOS, ordenar avisos dentro de un grupo y ordenar las tarjetas propias. Sin dependencias ni permisos nuevos.
+
+Verificación: `testDebugUnitTest`, `assembleRelease` y prueba en el teléfono. Estado: programado e instalado. 895 pruebas, 0 fallos. Visto en el teléfono: "Cargando" y círculo se quedan en la píldora pasados los 6 s. Siguiente paso: probar un mensaje con música, desenchufar y cambiar el orden en la pantalla.

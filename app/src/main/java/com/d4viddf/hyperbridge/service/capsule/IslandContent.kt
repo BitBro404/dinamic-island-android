@@ -54,6 +54,9 @@ data class IslandContent(
             count = if (unread > 1) "· $unread" else null
         )
 
+    /** The percentage is drawn in the circle, so the text only has the rest, if the user wants it. */
+    fun charging(): IslandContent = copy(detail = detail?.substringAfter(" · ", "")?.ifEmpty { null })
+
     companion object {
         private const val DEFAULT_OPEN_SECONDS = 5
 

@@ -9,7 +9,6 @@ import android.graphics.Bitmap
 import android.text.format.DateFormat
 import android.util.Log
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -31,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
@@ -44,9 +45,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -123,7 +121,7 @@ internal fun islandCardHeight(island: CapsuleIsland, notices: NoticeStyle, width
             maxOf(picture, texts.toDp() + 2.dp)
         }
     }
-    return cardHeight(body, content.progress != null, island.actions.isNotEmpty())
+    return cardHeight(body, content.progress != null && island.event != CapsuleEvent.CHARGING, island.actions.isNotEmpty())
 }
 
 internal fun cardHeight(body: Dp, hasProgress: Boolean, hasActions: Boolean): Dp =
@@ -139,7 +137,8 @@ internal fun IslandRest(island: CapsuleIsland, height: Dp) {
         island.sideScope, island.app?.packageName, island.app, island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic],
         text = content.detail ?: content.rightText ?: content.leftText, title = content.cardTitle(), clock = content.clock, progress = content.progress, accent = accent
     ) { isLeft, side ->
-        if (island.showsEvent(style)) EventSide(island, isLeft, side, height) else NoticeSide(island, isLeft, side, height)
+        if (island.event == CapsuleEvent.CHARGING) ChargingSide(island, isLeft, side, height)
+        else if (island.showsEvent(style)) EventSide(island, isLeft, side, height) else NoticeSide(island, isLeft, side, height)
     }
     Sides(rest, height)
 }
@@ -194,7 +193,6 @@ private fun EventSide(island: CapsuleIsland, isLeft: Boolean, side: SideStyle, h
     if (isLeft) return Picture(island.pictures[content.leftPic ?: content.smallPic], big * 0.56f, RectangleShape)
     val accent = side.color?.let { LocalInk.current.accent(safeParseColorFallback(it, Color.White)) } ?: island.readableAccent()
     when {
-        island.event == CapsuleEvent.CHARGING -> Battery(content.progress ?: 0, accent, Modifier.size(big * 0.62f, big * 0.32f))
         content.progress != null -> Ring(content.progress, accent, big * 0.5f)
         else -> Icon(
             if (island.event == CapsuleEvent.ON) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
@@ -203,17 +201,19 @@ private fun EventSide(island: CapsuleIsland, isLeft: Boolean, side: SideStyle, h
     }
 }
 
+/** What it is at the left of the camera, and how far it is at the right. */
 @Composable
-private fun Battery(percent: Int, color: Color, modifier: Modifier) {
-    val track = LocalInk.current.tile
-    Canvas(modifier) {
-        val body = Size(size.width * 0.9f, size.height)
-        val corner = CornerRadius(size.height * 0.3f)
-        drawRoundRect(track, size = body, cornerRadius = corner)
-        // Never thinner than its own corners.
-        drawRoundRect(color, size = Size((body.width * percent / 100f).coerceAtLeast(corner.x * 2), body.height), cornerRadius = corner)
-        drawRoundRect(track, Offset(size.width * 0.93f, size.height * 0.3f), Size(size.width * 0.07f, size.height * 0.4f), CornerRadius(size.width * 0.03f))
-    }
+private fun RowScope.ChargingSide(island: CapsuleIsland, isLeft: Boolean, side: SideStyle, height: Dp) {
+    val color = side.color?.let { LocalInk.current.accent(safeParseColorFallback(it, Color.White)) }
+    if (!isLeft) return Ring(island.content.progress ?: 0, color ?: island.readableAccent(), height * 0.5f * side.iconSize / 100)
+    val size = with(LocalDensity.current) { (height * 0.38f * side.textSize / 100).toSp() }
+    Picture(island.pictures[island.content.smallPic], height * 0.42f * side.iconSize / 100, RectangleShape)
+    // Next to the camera there is little room, and a smaller word is better than half of it.
+    BasicText(
+        island.content.cardTitle().orEmpty(), Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        style = LocalTextStyle.current.merge(TextStyle(color = color ?: LocalInk.current.main, fontWeight = FontWeight.SemiBold)),
+        autoSize = TextAutoSize.StepBased(minFontSize = size * 0.6f, maxFontSize = size)
+    )
 }
 
 @Composable
@@ -240,7 +240,10 @@ internal fun IslandCard(island: CapsuleIsland, modifier: Modifier, onCollapse: (
             horizontalArrangement = Arrangement.spacedBy(CARD_GAP), verticalAlignment = Alignment.CenterVertically
         ) {
             val picture = 52.dp * notices.openIcon / 100
-            Box {
+            if (island.event == CapsuleEvent.CHARGING) Box(contentAlignment = Alignment.Center) {
+                Ring(content.progress ?: 0, accent, picture, thickness = 5.dp)
+                Text("${content.progress ?: 0}%", color = LocalInk.current.main, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            } else Box {
                 Picture(island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic], picture, notices.icon.toShape(14.dp))
                 island.app?.icon?.takeIf { notices.badge }?.let {
                     val image = remember(it) { it.asImageBitmap() }
@@ -260,7 +263,7 @@ internal fun IslandCard(island: CapsuleIsland, modifier: Modifier, onCollapse: (
             }
             clock?.let { Text(it, color = LocalInk.current.main, style = LocalTextStyle.current.merge(CLOCK), maxLines = 1) }
         }
-        content.progress?.let { progress ->
+        content.progress?.takeIf { island.event != CapsuleEvent.CHARGING }?.let { progress ->
             val shown by animateFloatAsState(progress / 100f, label = "progress")
             ProgressLine(shown, accent, isMoving = true, Modifier.fillMaxWidth().padding(top = 8.dp), thickness = 8.dp)
         }

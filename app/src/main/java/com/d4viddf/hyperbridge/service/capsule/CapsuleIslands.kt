@@ -64,7 +64,10 @@ object CapsuleIslands {
     private val handler = Handler(Looper.getMainLooper())
     /** Every island alive, wherever it is drawn. The value is null for those only HyperOS can draw. */
     private val all = LinkedHashMap<Int, Pair<Notification, CapsuleIsland?>>()
-    private var isActive = false
+    private val mutableActive = MutableStateFlow(false)
+    /** Whether the capsule is there to draw them. */
+    val active: StateFlow<Boolean> = mutableActive
+    private val isActive get() = mutableActive.value
     private val apps = HashMap<String, CapsuleApp>()
 
     /** @return true when the capsule shows it, so HyperOS must not get it. */
@@ -92,13 +95,17 @@ object CapsuleIslands {
     @Synchronized
     fun setActive(context: Context, active: Boolean): Map<Int, Notification> {
         if (isActive == active) return emptyMap()
-        isActive = active
+        mutableActive.value = active
         if (active) all.replaceAll { id, (notification, island) ->
             notification to island?.let { read(context, id, notification, it, withPictures = true) }
         }
         publish()
-        return all.filterValues { it.second != null }.mapValues { it.value.first }
+        // Charging only stays on the capsule. Its controller decides when HyperOS gets it.
+        return all.filter { (id, it) -> it.second != null && (active || id != ChargingIslandController.NOTIFICATION_ID) }.mapValues { it.value.first }
     }
+
+    @Synchronized
+    fun contains(id: Int): Boolean = id in all
 
     @Synchronized
     private fun expire(id: Int, notification: Notification) {
@@ -118,8 +125,9 @@ object CapsuleIslands {
         val type = extras.getString(EXTRA_TYPE)
         val source = packageOf(extras.getString(EXTRA_SOURCE_KEY))
         val app = if (withPictures) source?.let { app(context, it) } else null
+        val isCharging = id == ChargingIslandController.NOTIFICATION_ID
         val isNotice = type == NotificationType.MESSAGE.name || type == NotificationType.STANDARD.name
-        val content = (focus ?: standard(notification) ?: return null).let { if (isNotice && app?.icon != null) it.named(APP_ICON, extras.getInt(EXTRA_UNREAD)) else it }
+        val content = (focus ?: standard(notification) ?: return null).let { if (isNotice && app?.icon != null) it.named(APP_ICON, extras.getInt(EXTRA_UNREAD)) else if (isCharging) it.charging() else it }
         val focusPictures = extras.getBundle("miui.focus.pics")
         val focusActions = extras.getBundle("miui.focus.actions")
         fun picture(key: String): Icon? = when {
@@ -130,7 +138,6 @@ object CapsuleIslands {
         fun action(key: String): Notification.Action? =
             if (focus != null) focusActions?.getParcelable(key, Notification.Action::class.java)
             else notification.actions?.getOrNull(key.toInt())
-        val isCharging = id == ChargingIslandController.NOTIFICATION_ID
         val isRunning = content.clock != null || content.progress != null
         // A timer or a download that moves on has nothing new to say.
         val isRepeated = previous != null && (previous.notification === notification || isRunning ||
@@ -149,7 +156,11 @@ object CapsuleIslands {
             since = if (isRepeated) previous.since else SystemClock.elapsedRealtime(),
             tint = CapsuleTint.of(type, isCharging, content),
             event = CapsuleEvent.of(type, isCharging),
-            level = if (id == PaymentIslandController.NOTIFICATION_ID) NoticeLevel.GOOGLE else NoticeLevel.of(type, source, extras.getBoolean(EXTRA_PERMANENT) && !isRunning, levels),
+            level = when (id) {
+                PaymentIslandController.NOTIFICATION_ID -> NoticeLevel.GOOGLE
+                ChargingIslandController.NOTIFICATION_ID -> NoticeLevel.CHARGING
+                else -> NoticeLevel.of(type, source, extras.getBoolean(EXTRA_PERMANENT) && !isRunning, levels)
+            },
             app = app,
             notification = notification
         )

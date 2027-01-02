@@ -1,5 +1,8 @@
 package com.d4viddf.hyperbridge.data
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import com.d4viddf.hyperbridge.service.capsule.NoticeLevel
 import com.d4viddf.hyperbridge.data.db.AppSetting
 import com.d4viddf.hyperbridge.data.db.SettingsDao
 import com.d4viddf.hyperbridge.data.db.SettingsKeys
@@ -20,7 +23,7 @@ class AppPreferencesCacheTest {
         val flow = MutableStateFlow<List<AppSetting>>(emptyList())
 
         override fun getSettingFlow(key: String): Flow<String?> =
-            MutableStateFlow(settingsMap[key])
+            flow { emit(settingsMap[key]) }
 
         override suspend fun getSetting(key: String): String? =
             settingsMap[key]
@@ -197,5 +200,26 @@ class AppPreferencesCacheTest {
         assertTrue(preferences.hidesSocialAdsSync())
         preferences.putInCacheForTesting(SettingsKeys.HIDE_SOCIAL_ADS, "false")
         assertFalse(preferences.hidesSocialAdsSync())
+    }
+
+    @Test
+    fun theOrderOfTheCapsuleMovesOneStepAtATimeAndGoesBack() = kotlinx.coroutines.runBlocking {
+        val usual = preferences.noticeOrderFlow.first()
+        preferences.moveNoticeLevel(NoticeLevel.MUSIC, -1)
+        assertEquals(usual.indexOf(NoticeLevel.MUSIC) - 1, preferences.noticeOrderFlow.first().indexOf(NoticeLevel.MUSIC))
+        preferences.moveNoticeLevel(NoticeLevel.WORK, -1)
+        assertEquals("nothing goes before the calls", NoticeLevel.CALL, preferences.noticeOrderFlow.first().first())
+        preferences.moveNoticeLevel(NoticeLevel.BACKGROUND, 1)
+        assertEquals(NoticeLevel.BACKGROUND, preferences.noticeOrderFlow.first().last())
+        preferences.resetNoticeOrder()
+        assertEquals(usual, preferences.noticeOrderFlow.first())
+    }
+
+    @Test
+    fun theDetailsOfChargingAreOffUntilTheUserWantsThem() = kotlinx.coroutines.runBlocking {
+        assertFalse(preferences.chargingDesignFlow.first().showDetails)
+        preferences.setChargingDetails(true)
+        assertTrue(preferences.chargingDesignFlow.first().showDetails)
+        assertTrue(preferences.getChargingDesignSync().showDetails)
     }
 }

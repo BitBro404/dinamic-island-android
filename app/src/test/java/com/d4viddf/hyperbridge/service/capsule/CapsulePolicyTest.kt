@@ -130,4 +130,49 @@ class CapsulePolicyTest {
         assertEquals(music, front(island(7), usb, musicSince = 30))
         assertEquals(island(7), front(island(7), usb, musicSince = 10))
     }
+
+    private val musicFirst = listOf(
+        NoticeLevel.CALL, NoticeLevel.MUSIC, NoticeLevel.WORK, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.CHARGING,
+        NoticeLevel.BACKGROUND
+    )
+    private val charging = Island(8, since = 10, NoticeLevel.CHARGING)
+
+    private fun frontAt(now: Long, vararg islands: Island, levels: List<NoticeLevel> = musicFirst, chosen: Slot? = null, chosenAt: Long = 0) =
+        CapsulePolicy.lead(islands.toList(), 1, hasWeather = true, chosen, chosenAt, levels, now).take(2)
+
+    @Test
+    fun theUserDecidesTheOrder() {
+        assertEquals(
+            listOf(music, island(1), island(2), island(8), island(7), weather),
+            CapsulePolicy.order(listOf(usb, charging, chat, teams), musicSince = 1, hasWeather = true, musicFirst)
+        )
+    }
+
+    @Test
+    fun chargingIsBehindTheMusicAndBeforeTheWeather() {
+        assertEquals(listOf(music, island(8), island(7), weather), CapsulePolicy.order(listOf(usb, charging), 1, hasWeather = true))
+        assertEquals(listOf(island(8), weather), CapsulePolicy.order(listOf(charging), null, hasWeather = true))
+    }
+
+    @Test
+    fun whatArrivesLeadsForAMomentAndThenWaitsAsTheBubble() {
+        assertEquals(listOf(island(2), music), frontAt(10, chat))
+        assertEquals(listOf(island(2), music), frontAt(6_009, chat))
+        assertEquals(listOf(music, island(2)), frontAt(6_010, chat))
+        assertEquals("the charger too", listOf(island(8), music), frontAt(10, charging))
+        assertEquals("the newest of two", island(3), frontAt(30, chat, Island(3, since = 20, NoticeLevel.SYSTEM)).first())
+    }
+
+    @Test
+    fun nothingThatArrivesCoversACallNorDoesAPermanentNotice() {
+        assertEquals(island(5), frontAt(10, chat, Island(5, since = 1, NoticeLevel.CALL)).first())
+        assertEquals(music, frontAt(10, usb).first())
+    }
+
+    @Test
+    fun aSwipeEndsTheMomentOfWhatArrived() {
+        assertEquals(music, frontAt(30, chat, chosen = music, chosenAt = 20).first())
+        assertEquals("one that arrives later has its own", island(2), frontAt(30, chat, chosen = music, chosenAt = 5).first())
+        assertEquals(music, frontAt(9_000, chat, chosen = music, chosenAt = 5).first())
+    }
 }

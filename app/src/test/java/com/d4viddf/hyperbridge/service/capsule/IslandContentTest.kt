@@ -84,4 +84,11 @@ class IslandContentTest {
         listOf(0, 1).forEach { assertEquals(null, chat.named("app", unread = it).count) }
         assertEquals(null, chat.copy(progress = 40).named("app", unread = 3).count)
     }
+
+    @Test
+    fun theChargeIsOnlyInTheCircle() {
+        assertEquals(null, chat.copy(detail = "47%").charging().detail)
+        assertEquals("18 W · 52 min", chat.copy(detail = "47% · 18 W · 52 min").charging().detail)
+        assertEquals(null, chat.copy(detail = null).charging().detail)
+    }
 }

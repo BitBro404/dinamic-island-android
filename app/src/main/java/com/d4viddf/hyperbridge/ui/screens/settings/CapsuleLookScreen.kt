@@ -505,7 +505,7 @@ internal fun wifi(context: Context) = island(
 )
 
 internal fun charging(context: Context) = island(
-    picture(context, R.drawable.ic_charging_bolt, "#FFFFFFFF"), null, "72%", context.getString(R.string.capsule_tint_charging), null, 72, "#FF34C759",
+    picture(context, R.drawable.ic_charging_bolt, "#FFFFFFFF"), null, "72%", context.getString(R.string.charging_island_charging), null, 72, "#FF34C759",
     CapsuleTint.CHARGING, CapsuleEvent.CHARGING
 )
 

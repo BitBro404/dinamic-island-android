@@ -58,7 +58,7 @@ class BackupManager(
                 val key = setting.key
                 when {
                     key == SettingsKeys.GLOBAL_BLOCKED_TERMS || key.endsWith("_blocked") -> selection.includeBlocklist
-                    key == SettingsKeys.NOTICE_LEVELS || key == SettingsKeys.VPN_PROVIDER_PRIORITY -> selection.includePriorities
+                    key == SettingsKeys.NOTICE_LEVELS || key == SettingsKeys.NOTICE_ORDER || key == SettingsKeys.VPN_PROVIDER_PRIORITY -> selection.includePriorities
                     else -> selection.includeSettings
                 }
             }.map { AppSettingBackup(it.key, it.value) }
@@ -165,7 +165,7 @@ class BackupManager(
                 val key = item.key
                 when {
                     key == SettingsKeys.GLOBAL_BLOCKED_TERMS || key.endsWith("_blocked") -> selection.includeBlocklist
-                    key == SettingsKeys.NOTICE_LEVELS || key == SettingsKeys.VPN_PROVIDER_PRIORITY -> selection.includePriorities
+                    key == SettingsKeys.NOTICE_LEVELS || key == SettingsKeys.NOTICE_ORDER || key == SettingsKeys.VPN_PROVIDER_PRIORITY -> selection.includePriorities
                     else -> selection.includeSettings
                 }
             }.map { AppSetting(it.key, it.value) }

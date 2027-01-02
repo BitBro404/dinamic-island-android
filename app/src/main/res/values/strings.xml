@@ -896,6 +896,8 @@
     <string name="charging_speed_mode_max_negotiated">Max negotiated watts (e.g. 67 W / 90 W)</string>
     <string name="charging_island_expanded_progress">Expanded progress bar</string>
     <string name="charging_island_expanded_progress_desc">Show a battery progress bar when the charging island is expanded.</string>
+    <string name="charging_details">Watts and time left</string>
+    <string name="charging_details_desc">Shows them in the charging card of the capsule. It draws more often.</string>
 
     <string name="floating_setup_title">Floating notification setup</string>
     <string name="floating_setup_settings_subtitle">Avoid duplicate native banners for selected apps</string>
@@ -2356,7 +2358,7 @@
     <string name="look_capsule">Capsule</string>
     <string name="look_events">Events</string>
     <string name="look_event_icons">Two icons</string>
-    <string name="look_event_icons_desc">Charging, Wi-Fi, Bluetooth and the like show an icon at each side of the camera, without text.</string>
+    <string name="look_event_icons_desc">Wi-Fi, Bluetooth and the like show an icon at each side of the camera, without text.</string>
     <string name="look_halo">Light when a notice arrives</string>
     <string name="look_halo_strength">Strength of the light</string>
     <string name="look_accent">Color of bars and buttons</string>
@@ -2448,9 +2450,16 @@
     <string name="icons_tech">Technology</string>
     <string name="icons_home">Home and health</string>
     <string name="icons_work">Work and money</string>
-    <string name="app_levels">App levels</string>
-    <string name="app_levels_desc">Who goes first on the capsule</string>
-    <string name="app_levels_help">Calls always go first, then work and AI, messages and social, Google and the rest. Music, permanent notices and weather come last. Changes count from the next notice.</string>
+    <string name="app_levels">Priorities</string>
+    <string name="app_levels_desc">What goes first on the capsule</string>
+    <string name="app_levels_help">The group of each app. Changes count from the next notice.</string>
+    <string name="priorities_help">The first one goes in front on the capsule and the next one in the bubble. Swipe to see the rest. Something new goes in front for 6 seconds and then takes its place.</string>
+    <string name="priorities_reset">Restore order</string>
+    <string name="priority_first">Always first</string>
+    <string name="priority_last">Always last, when there is nothing else</string>
+    <string name="priority_up">Move %1$s up</string>
+    <string name="priority_down">Move %1$s down</string>
+    <string name="notice_level_permanent">Permanent notices</string>
     <string name="app_level_usual">Usual: %1$s</string>
     <string name="app_level_selected">Selected</string>
     <string name="notice_level_work">Work and AI</string>

@@ -742,6 +742,8 @@
     <string name="charging_speed_mode_max_negotiated">Vatios máximos del cargador (ej. 67 W / 90 W)</string>
     <string name="charging_island_expanded_progress">Barra de progreso al expandir</string>
     <string name="charging_island_expanded_progress_desc">Muestra una barra de progreso de la batería cuando la isla de carga está expandida.</string>
+    <string name="charging_details">Vatios y tiempo restante</string>
+    <string name="charging_details_desc">Los muestra en la tarjeta de carga de la cápsula. Se redibuja más a menudo.</string>
     <string name="vpn_connected_to">Conectado a %1$s</string>
     <string name="vpn_connecting">Conectando VPN</string>
     <string name="vpn_reconnecting">Reconectando VPN</string>
@@ -2232,7 +2234,7 @@
     <string name="look_capsule">Cápsula</string>
     <string name="look_events">Eventos</string>
     <string name="look_event_icons">Dos iconos</string>
-    <string name="look_event_icons_desc">Carga, wifi, Bluetooth y similares muestran un icono a cada lado de la cámara, sin texto.</string>
+    <string name="look_event_icons_desc">Wifi, Bluetooth y similares muestran un icono a cada lado de la cámara, sin texto.</string>
     <string name="look_halo">Luz al llegar un aviso</string>
     <string name="look_halo_strength">Intensidad de la luz</string>
     <string name="look_accent">Color de barras y botones</string>
@@ -2324,9 +2326,16 @@
     <string name="icons_tech">Tecnología</string>
     <string name="icons_home">Casa y salud</string>
     <string name="icons_work">Trabajo y dinero</string>
-    <string name="app_levels">Nivel de las apps</string>
-    <string name="app_levels_desc">Quién va primero en la cápsula</string>
-    <string name="app_levels_help">Las llamadas van siempre primero. Después, trabajo e IA, mensajes y redes, Google y el resto. Al final van la música, los avisos permanentes y el clima. Los cambios cuentan desde el siguiente aviso.</string>
+    <string name="app_levels">Prioridades</string>
+    <string name="app_levels_desc">Qué va primero en la cápsula</string>
+    <string name="app_levels_help">El grupo de cada app. Los cambios cuentan desde el siguiente aviso.</string>
+    <string name="priorities_help">El primero va delante en la cápsula y el siguiente, en la burbuja. Desliza para ver el resto. Lo que llega pasa delante 6 segundos y luego ocupa su puesto.</string>
+    <string name="priorities_reset">Restablecer orden</string>
+    <string name="priority_first">Siempre lo primero</string>
+    <string name="priority_last">Siempre lo último, cuando no hay nada más</string>
+    <string name="priority_up">Subir %1$s</string>
+    <string name="priority_down">Bajar %1$s</string>
+    <string name="notice_level_permanent">Avisos permanentes</string>
     <string name="app_level_usual">Habitual: %1$s</string>
     <string name="app_level_selected">Elegido</string>
     <string name="notice_level_work">Trabajo e IA</string>

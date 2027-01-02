@@ -110,6 +110,7 @@ class IslandGestureService : AccessibilityService() {
                 updatePlace()
             }
         }
+        scope.launch { preferences.noticeOrderFlow.collect { capsule.order = it } }
         scope.launch { preferences.ownCardsFlow.collect { capsule.cards = it } }
         scope.launch { preferences.islandTapsFlow.collect { tapsEnabled = it } }
         IslandTrigger.entries.forEach { trigger ->

@@ -359,6 +359,21 @@ class AppPreferences internal constructor(
         save(SettingsKeys.NOTICE_LEVELS, NoticeLevel.encode(if (level == null) others else others + (packageName to level)))
     }
 
+    /** Who goes first on the capsule. */
+    val noticeOrderFlow: Flow<List<NoticeLevel>> = dao.getSettingFlow(SettingsKeys.NOTICE_ORDER).map(NoticeLevel::decodeOrder)
+
+    /** [step] is -1 to go before the one above it and 1 to go after the one below. */
+    suspend fun moveNoticeLevel(level: NoticeLevel, step: Int) {
+        val order = NoticeLevel.decodeOrder(dao.getSetting(SettingsKeys.NOTICE_ORDER)).toMutableList()
+        val at = order.indexOf(level)
+        // A call always goes first.
+        if (level == NoticeLevel.CALL || at + step !in 1..order.lastIndex) return
+        order.add(at + step, order.removeAt(at))
+        save(SettingsKeys.NOTICE_ORDER, NoticeLevel.encodeOrder(order))
+    }
+
+    suspend fun resetNoticeOrder() = save(SettingsKeys.NOTICE_ORDER, "")
+
     // --- NOTIFICATION TYPES ---
     fun getAppConfig(packageName: String): Flow<Set<String>> {
         val legacyKey = "config_$packageName"
@@ -543,18 +558,22 @@ class AppPreferences internal constructor(
                 ?: com.d4viddf.hyperbridge.models.ChargingSpeedMode.REAL_TIME
         }
 
+    val chargingDetailsFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.CHARGING_DETAILS).map { it.toBoolean(false) }
+
     val chargingDesignFlow: Flow<com.d4viddf.hyperbridge.models.ChargingDesignConfig> =
         combine(
             chargingLeftDesignFlow,
             chargingRightDesignFlow,
             chargingExpandedProgressBarFlow,
-            chargingSpeedModeFlow
-        ) { left, right, showExpandedProgressBar, speedMode ->
+            chargingSpeedModeFlow,
+            chargingDetailsFlow
+        ) { left, right, showExpandedProgressBar, speedMode, showDetails ->
             com.d4viddf.hyperbridge.models.ChargingDesignConfig(
                 left = left,
                 right = right,
                 showExpandedProgressBar = showExpandedProgressBar,
-                speedMode = speedMode
+                speedMode = speedMode,
+                showDetails = showDetails
             )
         }
 
@@ -566,6 +585,8 @@ class AppPreferences internal constructor(
 
     suspend fun setChargingExpandedProgressBar(show: Boolean) =
         save(SettingsKeys.CHARGING_EXPANDED_PROGRESS_BAR, show.toString())
+
+    suspend fun setChargingDetails(show: Boolean) = save(SettingsKeys.CHARGING_DETAILS, show.toString())
 
     suspend fun setChargingSpeedMode(mode: com.d4viddf.hyperbridge.models.ChargingSpeedMode) =
         save(SettingsKeys.CHARGING_SPEED_MODE, mode.name)
@@ -1266,7 +1287,8 @@ class AppPreferences internal constructor(
             left = getChargingLeftDesignSync(),
             right = getChargingRightDesignSync(),
             showExpandedProgressBar = getChargingExpandedProgressBarSync(),
-            speedMode = getChargingSpeedModeSync()
+            speedMode = getChargingSpeedModeSync(),
+            showDetails = memoryCache[SettingsKeys.CHARGING_DETAILS].toBoolean(false)
         )
 
     fun isVpnIslandEnabledSync(): Boolean = memoryCache["vpn_island_enabled"]?.toBoolean(true) ?: true

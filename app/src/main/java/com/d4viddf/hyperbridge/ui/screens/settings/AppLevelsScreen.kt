@@ -1,5 +1,12 @@
 package com.d4viddf.hyperbridge.ui.screens.settings
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -50,7 +57,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Who goes first on the capsule: the level of each app that is on. */
+/** Who goes first on the capsule: the order of the levels, and the level of each app that is on. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppLevelsScreen(onBack: () -> Unit) {
@@ -60,6 +67,7 @@ fun AppLevelsScreen(onBack: () -> Unit) {
     val enabled by preferences.allowedPackagesFlow.collectAsState(initial = null)
     val hidesAds by preferences.hideSocialAdsFlow.collectAsState(initial = true)
     val chosen by preferences.noticeLevelsFlow.collectAsState(initial = emptyMap())
+    val order by preferences.noticeOrderFlow.collectAsState(initial = NoticeLevel.entries)
     /** Null while the names are read. */
     val apps by produceState<List<Pair<String, String>>?>(null, enabled) {
         val packageNames = enabled ?: return@produceState
@@ -82,21 +90,19 @@ fun AppLevelsScreen(onBack: () -> Unit) {
             )
         }
     ) { padding ->
-        val shown = apps
-        if (shown.isNullOrEmpty()) {
-            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (shown == null) CircularProgressIndicator()
-                else Text(stringResource(R.string.no_active_bridges), color = MaterialTheme.colorScheme.error)
-            }
-            return@Scaffold
-        }
         LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
-                Text(
-                    stringResource(R.string.app_levels_help), Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            item { Help(R.string.priorities_help) }
+            items(order, key = { it.name }) { level ->
+                PriorityRow(level, order, Modifier.animateItem()) { step -> scope.launch { preferences.moveNoticeLevel(level, step) } }
             }
+            item {
+                ListItem(headlineContent = { Text(stringResource(R.string.island_action_weather)) }, supportingContent = { Text(stringResource(R.string.priority_last)) })
+                TextButton(onClick = { scope.launch { preferences.resetNoticeOrder() } }, Modifier.padding(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.priorities_reset))
+                }
+                HorizontalDivider()
+            }
+            item { Help(R.string.app_levels_help) }
             item {
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.hide_social_ads)) },
@@ -105,11 +111,41 @@ fun AppLevelsScreen(onBack: () -> Unit) {
                     modifier = Modifier.toggleable(hidesAds, role = Role.Switch) { scope.launch { preferences.setHideSocialAds(it) } }
                 )
             }
-            items(shown, key = { it.first }) { (packageName, label) ->
+            val shown = apps
+            if (shown.isNullOrEmpty()) item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    if (shown == null) CircularProgressIndicator()
+                    else Text(stringResource(R.string.no_active_bridges), color = MaterialTheme.colorScheme.error)
+                }
+            }
+            items(shown.orEmpty(), key = { it.first }) { (packageName, label) ->
                 AppLevelRow(packageName, label, chosen[packageName]) { scope.launch { preferences.setNoticeLevel(packageName, it) } }
             }
         }
     }
+}
+
+@Composable
+private fun Help(text: Int) = Text(
+    stringResource(text), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+)
+
+/** [onMove] gets -1 to go up and 1 to go down. */
+@Composable
+private fun PriorityRow(level: NoticeLevel, order: List<NoticeLevel>, modifier: Modifier, onMove: (Int) -> Unit) {
+    val name = levelName(level)
+    val at = order.indexOf(level)
+    ListItem(
+        headlineContent = { Text(name) },
+        supportingContent = if (level == NoticeLevel.CALL) ({ Text(stringResource(R.string.priority_first)) }) else null,
+        trailingContent = if (level == NoticeLevel.CALL) null else ({
+            Row {
+                IconButton(onClick = { onMove(-1) }, enabled = at > 1) { Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.priority_up, name)) }
+                IconButton(onClick = { onMove(1) }, enabled = at < order.lastIndex) { Icon(Icons.Rounded.ArrowDownward, stringResource(R.string.priority_down, name)) }
+            }
+        }),
+        modifier = modifier
+    )
 }
 
 /** [chosen] is null while the app keeps its usual level. */
@@ -140,7 +176,7 @@ private fun AppLevelRow(packageName: String, label: String, chosen: NoticeLevel?
 }
 
 @Composable
-private fun levelName(level: NoticeLevel): String = level.labelRes?.let { stringResource(it) }.orEmpty()
+private fun levelName(level: NoticeLevel): String = stringResource(level.labelRes)
 
 @Composable
 fun AppIconLoader(packageName: String, contentDescription: String?) {

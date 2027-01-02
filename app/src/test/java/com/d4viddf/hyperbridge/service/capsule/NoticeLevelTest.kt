@@ -75,4 +75,24 @@ class NoticeLevelTest {
             assertFalse(it, NoticeLevel.isSocialMessage(it, isOngoing = false, isGroupSummary = false))
         }
     }
+
+    private val usualOrder = listOf(
+        NoticeLevel.CALL, NoticeLevel.WORK, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.MUSIC, NoticeLevel.CHARGING,
+        NoticeLevel.BACKGROUND
+    )
+
+    @Test
+    fun theOrderSurvivesBeingSavedAndDamaged() {
+        assertEquals(usualOrder, NoticeLevel.decodeOrder(null))
+        assertEquals(usualOrder, NoticeLevel.decodeOrder(",nonsense,CALL"))
+        val musicFirst = listOf(NoticeLevel.CALL, NoticeLevel.MUSIC) + (usualOrder - NoticeLevel.CALL - NoticeLevel.MUSIC)
+        assertEquals(musicFirst, NoticeLevel.decodeOrder(NoticeLevel.encodeOrder(musicFirst)))
+        assertEquals("calls stay first", musicFirst, NoticeLevel.decodeOrder(NoticeLevel.encodeOrder(musicFirst.drop(1) + NoticeLevel.CALL)))
+        assertEquals("a missing one goes after the one before it", NoticeLevel.CHARGING, NoticeLevel.decodeOrder("WORK,MUSIC,SOCIAL")[3])
+    }
+
+    @Test
+    fun anAppCannotBeMusicNorCharging() {
+        assertEquals(emptyMap<String, NoticeLevel>(), NoticeLevel.decode("a.b=MUSIC,a.c=CHARGING,a.d=CALL,a.e=BACKGROUND"))
+    }
 }

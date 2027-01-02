@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -165,6 +166,9 @@ private fun RowScope.NoticeSide(island: CapsuleIsland, isLeft: Boolean, side: Si
     right?.takeIf { hasText || clock != null }?.let { RestText(it, size, TextAlign.End, Modifier.weight(1f, fill = false), notices.scrolls && clock == null, color) }
     // Apart from the name, so a long one is cut and this is not.
     content.count?.takeIf { hasText }?.let { RestText(it, size, TextAlign.End, color = color) }
+    content.mark?.let(CapsuleIcon.byName::get)?.let {
+        Icon(it.vector, it.label(LocalConfiguration.current.locales[0].language), Modifier.size(height * 0.4f), tint = color)
+    }
     if (content.progress != null && clock == null) Ring(content.progress, island.readableAccent(), height * 0.5f * side.iconSize / 100)
     else if (isPhoto && clock == null) Picture(island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic], picture, shape)
     else if (right == null) Picture(island.pictures[content.rightPic], picture, shape)

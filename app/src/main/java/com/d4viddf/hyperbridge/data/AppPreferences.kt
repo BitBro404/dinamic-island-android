@@ -29,6 +29,8 @@ import com.d4viddf.hyperbridge.service.systemtoggles.SystemToggle
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.d4viddf.hyperbridge.service.ReminderPolicy
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -347,6 +349,21 @@ class AppPreferences internal constructor(
     val hideSocialAdsFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.HIDE_SOCIAL_ADS).map { it.toBoolean(true) }
 
     suspend fun setHideSocialAds(hide: Boolean) = save(SettingsKeys.HIDE_SOCIAL_ADS, hide.toString())
+
+    /** How often the island reminds of what is pending; 0 is off. */
+    val reminderMinutesFlow: Flow<Int> = dao.getSettingFlow(SettingsKeys.REMINDER_MINUTES).map(ReminderPolicy::minutes).distinctUntilChanged()
+
+    suspend fun setReminderMinutes(minutes: Int) = save(SettingsKeys.REMINDER_MINUTES, minutes.toString())
+
+    /** The apps whose rides and orders the user lets the island follow. */
+    val tripAppsFlow: Flow<Set<String>> = dao.getSettingFlow(SettingsKeys.TRIP_APPS).map { it.deserializeSet() }
+
+    suspend fun setTripApp(packageName: String, isFollowed: Boolean) {
+        val current = dao.getSetting(SettingsKeys.TRIP_APPS).deserializeSet()
+        save(SettingsKeys.TRIP_APPS, (if (isFollowed) current + packageName else current - packageName).serialize())
+    }
+
+    fun getTripAppsSync(): Set<String> = memoryCache[SettingsKeys.TRIP_APPS].deserializeSet()
 
     fun hidesSocialAdsSync(): Boolean = memoryCache[SettingsKeys.HIDE_SOCIAL_ADS].toBoolean(true)
 

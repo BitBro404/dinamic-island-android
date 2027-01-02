@@ -91,4 +91,10 @@ class IslandContentTest {
         assertEquals("18 W · 52 min", chat.copy(detail = "47% · 18 W · 52 min").charging().detail)
         assertEquals(null, chat.copy(detail = null).charging().detail)
     }
+
+    @Test
+    fun aLikeKeepsItsMarkNextToTheName() {
+        assertEquals("Favorite", chat.named("app", mark = "Favorite").mark)
+        assertEquals(null, chat.named("app").mark)
+    }
 }

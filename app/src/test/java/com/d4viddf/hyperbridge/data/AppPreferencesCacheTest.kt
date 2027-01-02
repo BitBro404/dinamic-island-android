@@ -222,4 +222,13 @@ class AppPreferencesCacheTest {
         assertTrue(preferences.chargingDesignFlow.first().showDetails)
         assertTrue(preferences.getChargingDesignSync().showDetails)
     }
+
+    @Test
+    fun noAppIsFollowedUntilTheUserAllowsIt() = kotlinx.coroutines.runBlocking {
+        assertTrue(preferences.getTripAppsSync().isEmpty())
+        preferences.setTripApp("sinet.startup.inDriver", true)
+        assertTrue("sinet.startup.inDriver" in preferences.getTripAppsSync())
+        preferences.setTripApp("sinet.startup.inDriver", false)
+        assertTrue(preferences.getTripAppsSync().isEmpty())
+    }
 }

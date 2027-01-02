@@ -9,6 +9,8 @@ import com.d4viddf.hyperbridge.models.NotificationType
  */
 enum class NoticeLevel(val labelRes: Int) {
     CALL(R.string.capsule_tint_call),
+    /** A route, a ride or an order on its way. */
+    TRAVEL(R.string.notice_level_travel),
     WORK(R.string.notice_level_work),
     SOCIAL(R.string.notice_level_social),
     GOOGLE(R.string.notice_level_google),
@@ -41,6 +43,7 @@ enum class NoticeLevel(val labelRes: Int) {
         /** [chosen] is what the user gave to each app. */
         fun of(type: String?, packageName: String?, isPermanent: Boolean = false, chosen: Map<String, NoticeLevel> = emptyMap()): NoticeLevel = when {
             type == NotificationType.CALL.name -> CALL
+            type == NotificationType.NAVIGATION.name -> TRAVEL
             isPermanent -> BACKGROUND
             packageName == null -> SYSTEM
             packageName in chosen -> chosen.getValue(packageName)

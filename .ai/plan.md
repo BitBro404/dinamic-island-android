@@ -849,3 +849,113 @@ Fallo encontrado (2027-01-01 20:19): tocar un aviso de Instagram no abría la ap
 - Arrastrar para ordenar, cambiar la pantalla de carga de HyperOS, ordenar avisos dentro de un grupo y ordenar las tarjetas propias. Sin dependencias ni permisos nuevos.
 
 Verificación: `testDebugUnitTest`, `assembleRelease` y prueba en el teléfono. Estado: programado e instalado. 895 pruebas, 0 fallos. Visto en el teléfono: "Cargando" y círculo se quedan en la píldora pasados los 6 s. Siguiente paso: probar un mensaje con música, desenchufar y cambiar el orden en la pantalla.
+
+## Acciones inteligentes: pagos, redes, rutas y viajes (aprobado y programado, 2027-01-01)
+
+### Hechos (prueba desechable del detector actual con textos típicos de Colombia)
+- "Compra por $120.000 … tarjeta *4521. Clave dinámica 839201" ofrece copiar **4521**. "Enviaste $ 45000 … Tu clave es secreta" ofrece copiar **45000**.
+- Guías de Servientrega y Coordinadora ofrecen "Llamar". "Mi cuenta es 3001234567" también.
+- "Placa ABC123" ofrece "Cómo llegar" (la toma por la plaza catalana `plaça`).
+- "Carrera 15 # 93-60", "Cra", "Kr", "Cl", "Diagonal" y "Transversal" no se reconocen. "Calle 100 # 19-61" sí.
+- `detectNotificationType` da por ruta cualquier aviso de un paquete con `maps` o `waze`: también los canales "Me gusta", "Tu área" o "Novedades de Maps". La ruta de verdad usa "Navegación GPS".
+- Pagos: solo se reconoce el canal de compras de Google Wallet. Nequi (canal `Clevertap-Nequi`) sale como un aviso normal.
+- "Llega en 12 min" no se aprovecha. inDrive tiene canales de estado del viaje (`01_order_state`, `02_order_state_updating`).
+- Instaladas: Maps, Wallet, Nequi, inDrive, Chrome, WhatsApp, Telegram, TikTok, Facebook Lite, Instagram Lite. No: Rappi, Uber, DiDi, Waze.
+
+### Supuestos
+- "Identificar correctamente las redes" es distinguir mensaje, me gusta, comentario y seguidor, y no ofrecer botones equivocados.
+- "Previo permiso" es un interruptor por app, apagado de fábrica. Solo se leen los avisos que la app ya manda, nunca la ubicación.
+
+### Diseño
+- Códigos: nunca un importe ni los dígitos de una tarjeta; gana el número que va junto a la palabra clave.
+- Pagos: los avisos con importe de una lista de apps de pago muestran el importe en la píldora y el detalle en la tarjeta. Bloqueado el teléfono, no se ve el importe. Solo de esas apps: un SMS, correo o chat que diga "recibiste $50.000" nunca se presenta como pago, porque es un engaño habitual. Solo informan de algo que ya pasó (aclarado por el usuario): sin botones de pagar, aprobar ni repetir; tocarlos abre la app.
+- Redes: el tipo sale del canal del aviso, con los canales ya leídos para `SocialAds`. Mensaje, como ahora; me gusta, comentario y seguidor añaden su icono junto al nombre. Un canal desconocido se queda como ahora.
+- Rutas: un aviso de Maps o Waze solo es ruta si es de categoría navegación o permanente.
+- Viajes y pedidos: con el permiso de la app, el aviso que trae un tiempo de llegada muestra los minutos en la píldora y el estado en la tarjeta, y se queda mientras la app mantenga su aviso. Sirve también para webs que avisen por Chrome. Una web que no manda avisos no se puede seguir.
+- Nuevo grupo "Rutas y viajes" en Prioridades, detrás de las llamadas.
+- Direcciones de Colombia (carrera, cra, kr, cl, diagonal, transversal, con # o No.). "Placa" deja de ser una plaza salvo escrita `plaça`.
+- Guías: Servientrega, Interrapidísimo, Coordinadora y Envía ofrecen "Rastrear paquete", nunca "Llamar". Se abre la página oficial si su enlace se comprueba; si no, el rastreador general.
+- El botón de enlace dice a dónde va: "Abrir rappi.com".
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 128. Códigos, teléfonos y "Placa": corregir los casos de arriba. Pruebas: cada texto de Hechos, más los que ya pasan
+- [x] 129. Direcciones de Colombia y guías de envío; comprobar los enlaces oficiales. Pruebas por formato
+- [x] 130. Rutas de Maps y Waze solo cuando lo son. Pruebas: navegación, permanente, "Me gusta", "Tu área"
+- [x] 131. Pagos de las apps de la lista, empezando por Nequi. Pruebas: recibido, enviado, rechazado, promoción con importe, mismo texto desde WhatsApp y Gmail
+- [x] 132. Tipo de aviso de las redes por canal y su icono. Pruebas: cada tipo, canal desconocido (las de `SocialAds`, sin cambios)
+- [x] 133. Lector de tiempo de llegada, función pura. Pruebas: "en 12 min", "1 h 5 min", "llega a las 8:40", sin tiempo, "oferta por 30 min"
+- [x] 134. Tarjeta de viaje, grupo nuevo en Prioridades y permiso por app apagado de fábrica. Pruebas: sin permiso, con permiso, fin del viaje, orden guardado antes (130, 133)
+- [x] 135. Botón de enlace con el dominio. Pruebas: dominio largo, `www`, dominio engañoso como `rappi.com.pago.xyz`
+- [~] 136. Suite, `assembleRelease`, instalación y avisos reales de Maps, Nequi e inDrive (128-135)
+
+### Criterios de aceptación
+- Ningún texto de Hechos ofrece un botón equivocado.
+- Sin permiso, una app de viajes se comporta como ahora.
+- Ningún importe se ve con el teléfono bloqueado, se guarda ni se registra.
+
+### Riesgos
+- Los textos de Nequi, inDrive y Rappi no se han visto: el lector se ajustará con avisos reales. Rappi, Uber, DiDi y Waze no se pueden probar en este teléfono.
+- Si una app cambia sus canales o frases, su aviso vuelve a salir como uno normal.
+
+### Exclusiones
+- Iniciar o aprobar pagos, leer la ubicación o la pantalla, mapa dibujado en la cápsula y avisos de bancos por SMS. Sin dependencias, permisos de Android ni cambios de esquema.
+
+### Resultado
+- No se encontró un enlace oficial por guía para Servientrega, Interrapidísimo, Coordinadora ni Envía: las cuatro abren el rastreador general.
+- El permiso está en Acciones inteligentes, "Rutas y viajes", y no depende del interruptor general. Si "Navegación" está apagada para una app, sus viajes salen como avisos normales.
+- Me gusta, comentario y seguidor: canales de TikTok, Instagram y Facebook leídos en el teléfono. Facebook no tiene canal de me gusta.
+- Falta ver avisos reales de Maps, Nequi, inDrive y de cada tipo de red.
+
+Siguiente paso: avisos reales del usuario.
+
+## Recordatorio de pendientes y más billeteras (aprobado y programado, 2027-01-01)
+
+### Hechos
+- Nombres de paquete comprobados en Google Play: Nu `com.nu.production`, DaviPlata `com.davivienda.daviplataapp`, Mercado Pago `com.mercadopago.wallet`, PayPal `com.paypal.android.p2pmobile`, dale! `com.avalsolucionesdigitalessa.dale_app_embedded`, Lulo `co.com.lulobank.production`.
+- Instaladas: Nequi, DaviPlata y Google Wallet. Nu no está instalada.
+- `PaymentNotice.isMovement` ya decide por una lista de apps y por el texto.
+- `NotificationReaderService` tiene la lista de avisos vivos; un aviso abierto, respondido o descartado deja de estar en ella.
+- `BriefIsland` enseña una píldora silenciosa de 6 s y se retira sola. Hoy no abre nada al tocarla.
+- No molestar: ya se consulta el del sistema y el propio de la app antes de mostrar un aviso.
+
+### Decisiones del usuario
+- Pagos: solo Nequi, Nu, Wallet y apps parecidas. Se descarta la app del banco (Davivienda y demás bancos tradicionales).
+- Recordatorio: el comportamiento propuesto.
+
+### Diseño
+- Pagos: la lista pasa a Nequi, Nu, DaviPlata, dale!, Lulo, Mercado Pago y PayPal, con las mismas reglas: solo informar, sin importe con el teléfono bloqueado, publicidad fuera.
+- Pendiente: mensaje (de chat o red social, sin publicidad, me gusta, comentarios ni seguidores) o llamada perdida que sigue en la barra. Los resúmenes de grupo no cuentan.
+- Cada pendiente se recuerda al pasar el intervalo desde que llegó y luego en cada intervalo, 3 veces como mucho. Un mensaje nuevo del mismo chat empieza de cero.
+- Uno: icono de la app y nombre. Varios: campana y "3 pendientes", con los nombres en la tarjeta. Tocar abre el más reciente.
+- Solo con la pantalla encendida y desbloqueada. Si el tiempo pasó con ella apagada, se muestra una vez al desbloquear. Sin alarmas: la espera se cancela al apagar la pantalla o al no quedar pendientes.
+- Se calla con No molestar, durante una llamada o una ruta, y en horizontal.
+- Ajustes: interruptor "Recordar pendientes", apagado de fábrica, e intervalo de 5, 15 o 30 minutos.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 137. Ampliar la lista de billeteras. Pruebas: cada app, la del banco fuera, la publicidad fuera
+- [x] 138. Regla de qué se recuerda y cuándo, función pura. Pruebas: intervalo, máximo de 3, mensaje nuevo, leído, varios, me gusta, publicidad, llamada perdida
+- [x] 139. Píldora del recordatorio y apertura al tocarla; espera ligada a la pantalla y a los pendientes (138)
+- [x] 140. Ajustes del recordatorio y su copia de seguridad. Pruebas: apagado de fábrica, valor dañado (138)
+- [~] 141. Suite, `assembleRelease`, instalación y prueba real con un mensaje sin abrir (137-140)
+
+### Criterios de aceptación
+- Apagado, no hay ninguna espera activa.
+- Un aviso leído o descartado no se vuelve a recordar.
+- Nunca suena ni vibra, ni enciende la pantalla.
+
+### Riesgos
+- Si "quitar el aviso original" está activo para una app, sus mensajes no están en la barra y no se pueden recordar.
+- Si Android reinicia el servicio, la cuenta de 3 empieza otra vez.
+- No se han visto textos reales de ninguna de las billeteras; solo se pueden probar Nequi, DaviPlata y Wallet.
+
+### Exclusiones
+- Sonido, vibración, pantalla apagada, intervalo libre y elegir apps una a una. Sin dependencias, permisos de Android ni cambios de esquema.
+
+### Resultado
+- Ajuste en Ajustes globales, "Recordar pendientes". La copia de seguridad ya guarda todos los ajustes, no hizo falta tocarla.
+- Si todos los pendientes se leen durante la espera, esta despierta una vez, ve que no queda nada y termina.
+- Falta la prueba real: un mensaje sin abrir, una llamada perdida, y varios a la vez.
+
+Siguiente paso: prueba real del usuario.

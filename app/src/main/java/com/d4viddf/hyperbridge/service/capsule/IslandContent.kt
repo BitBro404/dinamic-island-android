@@ -44,14 +44,16 @@ data class IslandContent(
     /** Seconds the card opens by itself when the island arrives; 0 when it stays closed. */
     val opensFor: Int,
     /** How many messages wait in the chat, next to its name; null for one or none. */
-    val count: String? = null
+    val count: String? = null,
+    /** The name of the [CapsuleIcon] that tells a like, a comment or a new follower. */
+    val mark: String? = null
 ) {
     /** Closed, it only tells the app, with its icon [appPic], and who or what it is about. The card keeps the rest. */
-    fun named(appPic: String, unread: Int = 0): IslandContent =
+    fun named(appPic: String, unread: Int = 0, mark: String? = null): IslandContent =
         if (title == null || clock != null || progress != null) this
         else copy(
             leftPic = appPic, leftText = null, rightText = title, cardPic = cardPic ?: leftPic ?: smallPic,
-            count = if (unread > 1) "· $unread" else null
+            count = if (unread > 1) "· $unread" else null, mark = mark
         )
 
     /** The percentage is drawn in the circle, so the text only has the rest, if the user wants it. */

@@ -20,6 +20,8 @@ object SettingsKeys {
     const val NOTICE_LEVELS = "notice_levels"
     const val NOTICE_ORDER = "notice_order"
     const val HIDE_SOCIAL_ADS = "hide_social_ads"
+    const val TRIP_APPS = "trip_apps"
+    const val REMINDER_MINUTES = "reminder_minutes"
     const val FEATURED_PERMISSION_WARNING = "featured_permission_warning"
     const val FLOATING_SETUP_NOTICE_PENDING = "floating_setup_notice_pending"
     const val FLOATING_SETUP_CONFIRMED_PACKAGES = "floating_setup_confirmed_packages"

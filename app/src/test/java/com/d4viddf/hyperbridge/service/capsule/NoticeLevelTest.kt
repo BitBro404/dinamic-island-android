@@ -17,6 +17,7 @@ class NoticeLevelTest {
         assertEquals(NoticeLevel.SYSTEM, NoticeLevel.of("STANDARD", "com.xiaomi.calendar"))
         assertEquals(NoticeLevel.SYSTEM, NoticeLevel.of("EVENT_ON", null))
         assertEquals(NoticeLevel.CALL, NoticeLevel.of("CALL", "com.whatsapp"))
+        assertEquals(NoticeLevel.TRAVEL, NoticeLevel.of("NAVIGATION", "com.google.android.apps.maps", isPermanent = true))
     }
 
     @Test
@@ -77,7 +78,7 @@ class NoticeLevelTest {
     }
 
     private val usualOrder = listOf(
-        NoticeLevel.CALL, NoticeLevel.WORK, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.MUSIC, NoticeLevel.CHARGING,
+        NoticeLevel.CALL, NoticeLevel.TRAVEL, NoticeLevel.WORK, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.MUSIC, NoticeLevel.CHARGING,
         NoticeLevel.BACKGROUND
     )
 
@@ -88,7 +89,8 @@ class NoticeLevelTest {
         val musicFirst = listOf(NoticeLevel.CALL, NoticeLevel.MUSIC) + (usualOrder - NoticeLevel.CALL - NoticeLevel.MUSIC)
         assertEquals(musicFirst, NoticeLevel.decodeOrder(NoticeLevel.encodeOrder(musicFirst)))
         assertEquals("calls stay first", musicFirst, NoticeLevel.decodeOrder(NoticeLevel.encodeOrder(musicFirst.drop(1) + NoticeLevel.CALL)))
-        assertEquals("a missing one goes after the one before it", NoticeLevel.CHARGING, NoticeLevel.decodeOrder("WORK,MUSIC,SOCIAL")[3])
+        assertEquals("a missing one goes after the one before it", NoticeLevel.CHARGING, NoticeLevel.decodeOrder("WORK,MUSIC,SOCIAL")[4])
+        assertEquals("an order saved before routes had a level", NoticeLevel.TRAVEL, NoticeLevel.decodeOrder("MUSIC,WORK,SOCIAL,GOOGLE,SYSTEM,CHARGING,BACKGROUND")[1])
     }
 
     @Test

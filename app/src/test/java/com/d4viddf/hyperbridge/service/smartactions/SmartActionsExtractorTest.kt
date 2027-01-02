@@ -443,4 +443,47 @@ class SmartActionsExtractorTest {
         assertEquals(1, actions.count { it.type == SmartActionType.NAVIGATION })
         assertEquals("Calle Mayor 12", actions.single { it.type == SmartActionType.NAVIGATION }.value)
     }
+
+    // -------------------------------------------------------------- Colombia
+
+    @Test
+    fun anAmountOrACardIsNotACode() {
+        assertEquals("839201", only("Compra por $120.000 en EXITO con tu tarjeta *4521. Clave dinámica 839201", SmartActionType.OTP)?.value)
+        listOf(
+            "Enviaste $ 45000 a Luis. Tu clave es secreta", "Pagaste 45000 pesos. No compartas tu clave", "COP 45000. Nunca des tu clave",
+            "Tu clave de la tarjeta terminada en 4521 cambió", "Cambiaste la clave de tu Visa •••• 4521", "PIN updated for card ending in 4521"
+        ).forEach { assertNull(it, only(it, SmartActionType.OTP)) }
+        listOf("Tu código es *4521*", "Tu clave: 4521", "Tu PIN es 4521").forEach { assertEquals(it, "4521", only(it, SmartActionType.OTP)?.value) }
+    }
+
+    @Test
+    fun aParcelOrAnAccountIsNotAPhone() {
+        listOf("Guía 9876543210 de Servientrega va en camino" to "9876543210", "Tu envío Coordinadora 12345678901 va en camino" to "12345678901",
+            "Tu envío Interrapidísimo 700123456789 fue entregado" to "700123456789", "Envía: tu guía 014123456789 salió" to "014123456789").forEach { (text, id) ->
+            assertEquals(text, id, only(text, SmartActionType.TRACKING)?.value)
+            assertNull(text, only(text, SmartActionType.PHONE))
+        }
+        assertNull(only("Ana: mi cuenta es 3001234567", SmartActionType.PHONE))
+        assertEquals("3001234567", only("Servientrega: llama al 3001234567", SmartActionType.PHONE)?.target)
+        assertEquals("3001234567", only("Ana te envía 3001234567", SmartActionType.PHONE)?.target)
+    }
+
+    @Test
+    fun readsColombianAddresses() {
+        listOf("Carrera 15 # 93-60, Bogotá", "Cra 7 # 72-41", "Cra. 15 No. 93-60", "Kr 11 # 82-01", "Calle 100 # 19-61", "Cl 72 # 10-34",
+            "Diagonal 40 # 7-30", "Transversal 5 # 12-20", "Calle 15A # 8B-20 Sur", "Cra 7 72-41").forEach {
+            assertEquals(it, it, only("Te espero en $it", SmartActionType.NAVIGATION)?.value)
+        }
+        listOf("Tu conductor llega en 4 min. Placa ABC123", "Carrera 15 de 8 a 10").forEach { assertNull(it, only(it, SmartActionType.NAVIGATION)) }
+        assertEquals("Plaça Catalunya 5", only("Ens veiem a Plaça Catalunya 5", SmartActionType.NAVIGATION)?.value)
+    }
+
+    @Test
+    fun theSiteIsTheOneTheLinkOpens() {
+        mapOf(
+            "https://www.rappi.com/track/abc" to "rappi.com", "https://rappi.com.pago.xyz/a" to "pago.xyz", "https://rappi.com@evil.xyz/" to "evil.xyz",
+            "https://pagos.exito.com.co" to "exito.com.co", "https://a-very-long-name.tracking.example.com/x" to "example.com", "https://t.co/a" to "t.co"
+        ).forEach { (link, site) -> assertEquals(link, site, SmartActionsExtractor.site(link)) }
+        listOf("https://192.168.1.1/a", "https://localhost", "https://exámple.com", "no es").forEach { assertNull(it, SmartActionsExtractor.site(it)) }
+    }
 }

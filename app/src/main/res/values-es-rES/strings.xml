@@ -897,6 +897,7 @@
     <string name="smart_actions_no_apps">Primero activa algunas aplicaciones en HyperBridge</string>
     <string name="smart_action_copy_code">Copiar %1$s</string>
     <string name="smart_action_open_link">Abrir enlace</string>
+    <string name="smart_action_open_site">Abrir %1$s</string>
     <string name="smart_action_call">Llamar</string>
     <string name="smart_action_track">Rastrear paquete</string>
     <string name="smart_action_directions">Cómo llegar</string>
@@ -2338,6 +2339,17 @@
     <string name="notice_level_permanent">Avisos permanentes</string>
     <string name="app_level_usual">Habitual: %1$s</string>
     <string name="app_level_selected">Elegido</string>
+    <string name="reminder_title">Recordar pendientes</string>
+    <string name="reminder_desc">Los mensajes y llamadas perdidas sin abrir vuelven a la isla un momento, en silencio, tres veces como mucho</string>
+    <string name="reminder_minutes">%1$d min</string>
+    <string name="reminder_one">Pendiente</string>
+    <string name="reminder_many">%1$d pendientes</string>
+    <string name="notice_level_travel">Rutas y viajes</string>
+    <string name="trip_apps_desc">Elige las apps cuyos viajes y pedidos puede seguir la isla. Solo lee los avisos que ya te mandan, nunca tu ubicación. Para una web, elige su navegador</string>
+    <string name="trip_apps_empty">Aún no se sigue ninguna app</string>
+    <string name="trip_apps_pick">Seguir una app</string>
+    <string name="trip_apps_all">Ya se siguen todas las apps vinculadas</string>
+    <string name="cd_trip_apps_remove">Dejar de seguir</string>
     <string name="notice_level_work">Trabajo e IA</string>
     <string name="notice_level_social">Mensajes y redes</string>
     <string name="notice_level_google">Google</string>

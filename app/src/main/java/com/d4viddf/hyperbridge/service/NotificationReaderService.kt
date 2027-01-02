@@ -211,6 +211,8 @@ class NotificationReaderService : NotificationListenerService() {
     private lateinit var pcLinkIslandController: PcLinkIslandController
     @Volatile private var restOverIslandActive = false
     private lateinit var restOverIsland: BriefIsland
+    @Volatile private var reminderIslandActive = false
+    private lateinit var pendingReminder: PendingReminder
     @Volatile private var paymentIslandActive = false
     private lateinit var paymentIslandController: PaymentIslandController
     @Volatile private var debuggingIslandActive = false
@@ -500,6 +502,15 @@ class NotificationReaderService : NotificationListenerService() {
             restOverIslandActive = active
             updatePermanentIsland()
         }
+        pendingReminder = PendingReminder(
+            this, serviceScope, preferences.reminderMinutesFlow,
+            pending = { activeNotificationsOrNull().orEmpty().mapNotNull(::pendingNotice) },
+            canShow = ::canRemind
+        ) { active ->
+            reminderIslandActive = active
+            updatePermanentIsland()
+        }
+        pendingReminder.start()
         paymentIslandController = PaymentIslandController(this, serviceScope) { active ->
             paymentIslandActive = active
             updatePermanentIsland()
@@ -1377,7 +1388,7 @@ class NotificationReaderService : NotificationListenerService() {
 
     private fun logStateChange(isLandscape: Boolean) {
         val orientation = if (isLandscape) "Landscape" else "Portrait"
-        val isIslandExhibited = activeIslands.isNotEmpty() || activeWidgets.isNotEmpty() || vpnIslandActive || chargingIslandActive || paymentIslandActive || bluetoothIslandActive || lowBatteryIslandActive || rainIslandActive || pcLinkIslandActive || restOverIslandActive || debuggingIslandActive || privacyIndicatorIslandActive || systemToggleIslandActive || nativeIslands.hasFresh() || permanentIslandManager.isIslandActive()
+        val isIslandExhibited = activeIslands.isNotEmpty() || activeWidgets.isNotEmpty() || vpnIslandActive || chargingIslandActive || paymentIslandActive || bluetoothIslandActive || lowBatteryIslandActive || rainIslandActive || pcLinkIslandActive || restOverIslandActive || reminderIslandActive || debuggingIslandActive || privacyIndicatorIslandActive || systemToggleIslandActive || nativeIslands.hasFresh() || permanentIslandManager.isIslandActive()
         val islandState = if (isIslandExhibited) "Showing Island" else "No Island"
         Log.d(TAG, "State: $orientation | $islandState")
     }
@@ -1485,7 +1496,8 @@ class NotificationReaderService : NotificationListenerService() {
         (if (vpnIslandActive) 1 else 0) + (if (chargingIslandActive) 1 else 0) + (if (debuggingIslandActive) 1 else 0) +
             (if (privacyIndicatorIslandActive) 1 else 0) + (if (systemToggleIslandActive) 1 else 0) + (if (paymentIslandActive) 1 else 0) +
             (if (bluetoothIslandActive) 1 else 0) +
-            (if (lowBatteryIslandActive) 1 else 0) + (if (rainIslandActive) 1 else 0) + (if (pcLinkIslandActive) 1 else 0) + (if (restOverIslandActive) 1 else 0)
+            (if (lowBatteryIslandActive) 1 else 0) + (if (rainIslandActive) 1 else 0) + (if (pcLinkIslandActive) 1 else 0) + (if (restOverIslandActive) 1 else 0) +
+            (if (reminderIslandActive) 1 else 0)
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -1514,6 +1526,7 @@ class NotificationReaderService : NotificationListenerService() {
                 val title = it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
                 restOverIsland.show("🏋️", title, getString(R.string.gym_rest_over), null)
             }
+            if (::pendingReminder.isInitialized) pendingReminder.onPosted { pendingNotice(it) != null }
             if (::paymentIslandController.isInitialized && paymentIslandController.onSourceNotificationPosted(it)) return
             if (it.packageName != packageName) {
                 if (trackNativeIsland(it)) updatePermanentIsland()
@@ -2240,10 +2253,12 @@ class NotificationReaderService : NotificationListenerService() {
                     config = finalConfig
                 )
 
+                if (type == NotificationType.NAVIGATION) tripArrival(sbn)?.let { builder.setShortCriticalText(it) }
                 builder.extras.putString(EXTRA_ORIGINAL_KEY, sbn.key)
                 builder.extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
                 builder.extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, NoticeLevel.isPermanent(type, sbn.isOngoing))
                 builder.extras.putInt(CapsuleIslands.EXTRA_UNREAD, NotificationContentResolver.unread(extractMessageContent(sbn.notification)))
+                builder.extras.putString(CapsuleIslands.EXTRA_MARK, SocialAds.kind(sbn.packageName, sbn.notification.channelId)?.icon)
                 bridgeVisibility?.let { builder.setVisibility(it) }
 
                 val actualProgress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
@@ -2447,7 +2462,7 @@ class NotificationReaderService : NotificationListenerService() {
                 )
                 NotificationType.NAVIGATION -> {
                     val navLayout = getEffectiveNav(sbn.packageName)
-                    navTranslator.translate(sbn, picKey, finalConfig, navLayout.first, navLayout.second, activeTheme)
+                    navTranslator.translate(sbn, picKey, finalConfig, navLayout.first, navLayout.second, activeTheme, tripArrival(sbn))
                 }
                 NotificationType.TIMER -> timerTranslator.translate(sbn, picKey, finalConfig, activeTheme, isUpdate)
                 NotificationType.PROGRESS -> progressTranslator.translate(sbn, effectiveTitle, picKey, finalConfig, activeTheme, isUpdate)
@@ -2819,7 +2834,7 @@ class NotificationReaderService : NotificationListenerService() {
         val extras = n.extras
         val template = extras.getString(Notification.EXTRA_TEMPLATE) ?: ""
         val isCall = callClassifier.classify(buildCallSignals(sbn)).isCall
-        val isNav = n.category == Notification.CATEGORY_NAVIGATION || sbn.packageName.let { it.contains("maps") || it.contains("waze") }
+        val isNav = Trip.isRoute(sbn.packageName, n.category, sbn.isOngoing)
         val isTimer = (extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || n.category == Notification.CATEGORY_ALARM) && n.`when` > 0 ||
                 SourceTimer.isClockTimer(sbn.packageName, extras.getString("miui.focus.param")) ||
                 OpenGym.pausedRestMillis(sbn.packageName, extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()) != null
@@ -2851,6 +2866,7 @@ class NotificationReaderService : NotificationListenerService() {
             isTimer -> NotificationType.TIMER
             isMedia -> NotificationType.MEDIA
             isMessage -> NotificationType.MESSAGE
+            tripArrival(sbn) != null -> NotificationType.NAVIGATION
             hasProgress -> {
                 if (isDownload) {
                     NotificationType.DOWNLOAD
@@ -2863,6 +2879,48 @@ class NotificationReaderService : NotificationListenerService() {
             ) -> NotificationType.MESSAGE
             else -> NotificationType.STANDARD
         }
+    }
+
+    /** Null unless it is a message from someone, or a missed call, that still waits for the user. */
+    private fun pendingNotice(sbn: StatusBarNotification): PendingNotice? {
+        val n = sbn.notification
+        if (sbn.packageName == packageName || !sbn.isClearable || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || !isAppAllowed(sbn.packageName)) return null
+        val content = resolveNotificationContent(sbn)
+        val isMissedCall = n.category == Notification.CATEGORY_MISSED_CALL || n.channelId?.contains("missed_call", ignoreCase = true) == true
+        if (!isMissedCall) {
+            if (detectNotificationType(sbn) != NotificationType.MESSAGE || NotificationType.MESSAGE.name !in getEffectiveTypes(sbn.packageName)) return null
+            if (SocialAds.isAd(sbn.packageName, n.channelId) || SocialAds.kind(sbn.packageName, n.channelId) != null || isOwnReply(n)) return null
+        }
+        if (isJunkNotification(sbn, content)) return null
+        return PendingNotice(
+            key = sbn.key,
+            packageName = sbn.packageName,
+            // The title of a missed call only says that it is one.
+            name = (if (isMissedCall) content.text.ifBlank { content.title } else content.title).ifBlank { getCachedAppLabel(sbn.packageName) },
+            since = sbn.postTime,
+            // Apps post the same message again, so the time of the notification does not tell a new one.
+            stamp = extractMessageContent(n).lastOrNull()?.timestamp?.takeIf { it > 0 } ?: (content.title to content.text).hashCode().toLong(),
+            open = n.contentIntent
+        )
+    }
+
+    private fun canRemind(): Boolean =
+        getSystemService(PowerManager::class.java).isInteractive && !isKeyguardLocked() &&
+            resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT &&
+            !preferences.isDndModeEnabledSync() &&
+            getSystemService(NotificationManager::class.java).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL &&
+            activeIslands.values.none { it.type == NotificationType.CALL || it.type == NotificationType.NAVIGATION }
+
+    /** When the ride or the order comes, only for the apps the user lets it follow. */
+    private fun tripArrival(sbn: StatusBarNotification): String? {
+        if (sbn.packageName !in preferences.getTripAppsSync() || sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+        // A real route has its own turns, and a kind that is off for the app would hide the notice.
+        if (Trip.isRoute(sbn.packageName, sbn.notification.category, sbn.isOngoing) || NotificationType.NAVIGATION.name !in getEffectiveTypes(sbn.packageName)) return null
+        val extras = sbn.notification.extras
+        return Trip.arrival(
+            listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT)
+                .mapNotNull { extras.getCharSequence(it)?.toString() }.distinct().joinToString("\n")
+        )
     }
 
     private fun isSavedScreenRecordingNotification(sbn: StatusBarNotification): Boolean {
@@ -2922,6 +2980,7 @@ class NotificationReaderService : NotificationListenerService() {
         extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
         extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, NoticeLevel.isPermanent(type, sbn.isOngoing))
         extras.putInt(CapsuleIslands.EXTRA_UNREAD, NotificationContentResolver.unread(extractMessageContent(sbn.notification)))
+        extras.putString(CapsuleIslands.EXTRA_MARK, SocialAds.kind(sbn.packageName, sbn.notification.channelId)?.icon)
         builder.addExtras(extras)
         builder.addExtras(data.resources)
         lockscreenVisibility?.let { builder.setVisibility(it) }
@@ -3271,6 +3330,7 @@ class NotificationReaderService : NotificationListenerService() {
                     if (id == RainIslandController.NOTIFICATION_ID) continue
                     if (id == PcLinkIslandController.NOTIFICATION_ID) continue
                     if (id == REST_OVER_BUSINESS.hashCode()) continue
+                    if (id == PendingReminder.NOTIFICATION_ID) continue
                     if (id == ChargingIslandController.LOCKSCREEN_NOTIFICATION_ID) continue
                     if (id == DebuggingIslandController.NOTIFICATION_ID) continue
                     if (id == PrivacyIndicatorIslandController.NOTIFICATION_ID) continue
@@ -3325,6 +3385,7 @@ class NotificationReaderService : NotificationListenerService() {
         if (::rainIslandController.isInitialized) rainIslandController.stop()
         if (::pcLinkIslandController.isInitialized) pcLinkIslandController.stop()
         if (::restOverIsland.isInitialized) restOverIsland.hide()
+        if (::pendingReminder.isInitialized) pendingReminder.stop()
         if (::debuggingIslandController.isInitialized) debuggingIslandController.stop()
         if (::privacyIndicatorIslandController.isInitialized) privacyIndicatorIslandController.stop()
         if (::systemToggleIslandController.isInitialized) systemToggleIslandController.stop()

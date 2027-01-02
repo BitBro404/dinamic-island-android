@@ -17,6 +17,23 @@ object SocialAds {
     /** What each app adds after the id, such as `pymk_SV` or `ads__device__deba2b37`. */
     private val SUFFIX = Regex("__device__.*$|_associated_\\d+$|_SV$")
 
+    /** What happened, when it is not a message. [icon] is the name of a `CapsuleIcon`. */
+    enum class Kind(val icon: String) { LIKE("Favorite"), COMMENT("ChatBubble"), FOLLOWER("Person") }
+
+    private val TIKTOK_KINDS = mapOf("digg_push" to Kind.LIKE, "comment_push" to Kind.COMMENT, "follow_push" to Kind.FOLLOWER)
+    private val FACEBOOK_KINDS = mapOf("comments" to Kind.COMMENT, "friend" to Kind.FOLLOWER)
+    private val INSTAGRAM_KINDS = mapOf(
+        "likes" to Kind.LIKE, "comment_likes" to Kind.LIKE, "comments" to Kind.COMMENT, "new_followers" to Kind.FOLLOWER, "accepted_follow" to Kind.FOLLOWER
+    )
+
+    /** Null for a message, or a channel that does not tell. */
+    fun kind(packageName: String, channelId: String?): Kind? = when (packageName) {
+        "com.zhiliaoapp.musically" -> TIKTOK_KINDS
+        "com.facebook.lite", "com.facebook.katana" -> FACEBOOK_KINDS
+        "com.instagram.lite", "com.instagram.android" -> INSTAGRAM_KINDS
+        else -> null
+    }?.get(channelId?.replace(SUFFIX, ""))
+
     fun isAd(packageName: String, channelId: String?): Boolean {
         val channels = when (packageName) {
             "com.zhiliaoapp.musically" -> TIKTOK

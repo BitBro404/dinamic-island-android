@@ -33,18 +33,22 @@ class PaymentIslandController(
     fun onSourceNotificationPosted(sbn: StatusBarNotification): Boolean {
         val source = sbn.notification
         val isSummary = source.flags and Notification.FLAG_GROUP_SUMMARY != 0
-        if (!PaymentNotice.isPurchase(sbn.packageName, source.channelId, isSummary)) return false
-        val notice = PaymentNotice.parse(
-            source.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
-            source.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        )
-        show(notice, source)
+        val title = source.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = source.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        if (PaymentNotice.isPurchase(sbn.packageName, source.channelId, isSummary)) {
+            show(PaymentNotice.parse(title, text), source, context.getString(R.string.payment_island_notice), isPurchase = true)
+        } else if (PaymentNotice.isMovement(sbn.packageName, title, text, isSummary)) {
+            val app = runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(sbn.packageName, 0)).toString() } }.getOrDefault("")
+            val detail = listOf(title, text).filter { it.isNotBlank() }.joinToString(" · ")
+            show(PaymentNotice.parse(app, detail), source, app, isPurchase = false)
+        } else return false
         return true
     }
 
-    private fun show(notice: PaymentNotice, source: Notification) {
+    /** [app] is all it says while the phone is locked, unless it is a purchase that went well. */
+    private fun show(notice: PaymentNotice, source: Notification, app: String, isPurchase: Boolean) {
         val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        val status = context.getString(if (notice.approved) R.string.payment_island_done else R.string.payment_island_notice)
+        val status = if (notice.approved && isPurchase) context.getString(R.string.payment_island_done) else app
         // Merchant and amount stay hidden while the phone is locked.
         val title = if (locked) status else notice.merchant.ifBlank { status }
         val detail = if (locked) "" else notice.detail

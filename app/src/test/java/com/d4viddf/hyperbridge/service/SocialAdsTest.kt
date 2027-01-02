@@ -1,6 +1,10 @@
 package com.d4viddf.hyperbridge.service
 
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIcon
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,5 +32,16 @@ class SocialAdsTest {
     fun otherAppsKeepTheirChannels() {
         listOf("com.whatsapp", "org.telegram.messenger", "com.example").forEach { assertFalse(it, SocialAds.isAd(it, "ads")) }
         assertFalse(SocialAds.isAd(tiktok, "pymk_SV"))
+    }
+
+    @Test
+    fun theChannelTellsWhatHappened() {
+        assertEquals(SocialAds.Kind.LIKE, SocialAds.kind(tiktok, "digg_push_associated_4"))
+        assertEquals(SocialAds.Kind.LIKE, SocialAds.kind(instagram, "likes__device__390a5b9b"))
+        assertEquals(SocialAds.Kind.COMMENT, SocialAds.kind(facebook, "comments_SV"))
+        assertEquals(SocialAds.Kind.FOLLOWER, SocialAds.kind(instagram, "new_followers__device__390a5b9b"))
+        listOf("instagram_direct__device__9d2d7cf9", "a_new_channel", "likes_and_comments", "", null).forEach { assertNull("$it", SocialAds.kind(instagram, it)) }
+        assertNull(SocialAds.kind("com.whatsapp", "likes"))
+        SocialAds.Kind.entries.forEach { assertNotNull(it.icon, CapsuleIcon.byName[it.icon]) }
     }
 }

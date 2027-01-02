@@ -1,5 +1,7 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import android.animation.ValueAnimator
+import android.os.PowerManager
 import android.graphics.Bitmap
 import android.media.session.PlaybackState
 import android.os.SystemClock
@@ -15,6 +17,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -63,16 +67,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
@@ -92,6 +96,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -102,12 +107,16 @@ import com.d4viddf.hyperbridge.service.gesture.IslandGestureClassifier
 import com.d4viddf.hyperbridge.service.safeParseColorFallback
 import com.d4viddf.hyperbridge.service.weather.Weather
 import com.d4viddf.hyperbridge.service.weather.WeatherSource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.sin
 
 internal val BUBBLE_GAP = 6.dp
 /** Room for the bounce of the opening animation. */
 private val CARD_MARGIN = 14.dp
-internal val MUSIC_CARD_HEIGHT = 172.dp
+internal val MUSIC_CARD_HEIGHT = 220.dp
 internal val SEEK_HEIGHT = 48.dp
 private val CARD_CORNER = 36.dp
 private val OWN_CARD_HEIGHT = 200.dp
@@ -157,6 +166,8 @@ internal fun Capsule(
     onOwnCard: (Int) -> Unit,
     barHeightPx: Int,
     slotsOf: (NowPlaying?, List<CapsuleIsland>, Boolean) -> List<CapsulePolicy.Slot>,
+    /** 1 or -1 when the user just swiped to that one, 0 when it got to the front by itself. */
+    swipeOf: (CapsulePolicy.Slot?) -> Int,
     isExpanded: Boolean,
     onCollapse: () -> Unit,
     /** The height the window needs, in pixels. Only a card takes touches. */
@@ -184,7 +195,7 @@ internal fun Capsule(
             // A card of the user has nothing to do with what is behind it, so only a new notice takes its place.
             if (ownCard == null || isNew) onCollapse()
         }
-        val seconds = style.notices.openSeconds(frontIsland?.content?.opensFor ?: 0)
+        val seconds = style.notices.openSeconds(frontIsland?.content?.opensFor ?: 0, isCall = frontIsland?.tint == CapsuleTint.CALL)
         if (isNew && seconds > 0 && onAnnounce()) {
             delay(seconds * 1000L)
             onAnnounceEnd()
@@ -288,7 +299,11 @@ internal fun Capsule(
                     transitionSpec = {
                         val enter = tween<Float>((180 * fade).toInt(), delayMillis = (60 * fade).toInt())
                         val exit = tween<Float>((90 * fade).toInt())
-                        fadeIn(enter) + scaleIn(enter, initialScale = 0.85f) togetherWith fadeOut(exit) + scaleOut(exit, targetScale = 0.9f)
+                        val side = if (initialState.isCard || targetState.isCard) 0 else swipeOf(targetState.slot)
+                        if (side != 0) {
+                            val move = tween<IntOffset>((180 * fade).toInt())
+                            slideInHorizontally(move) { it / 2 * side } + fadeIn(enter) togetherWith slideOutHorizontally(move) { -it / 2 * side } + fadeOut(exit)
+                        } else fadeIn(enter) + scaleIn(enter, initialScale = 0.85f) togetherWith fadeOut(exit) + scaleOut(exit, targetScale = 0.9f)
                     },
                     label = "content"
                 ) { (slot, isCard, ownIndex) ->
@@ -390,7 +405,7 @@ internal fun MusicRest(
         RestContent(SideScope.MUSIC, app?.packageName, app, cover, text = artist, title = title, accent = own) { isLeft, side ->
             val scale = side.iconSize / 100f
             if (isLeft) Cover(cover, height * 0.66f * scale, corner = 7.dp)
-            else Bars(isPlaying, Modifier.width(height * 0.5f * scale).height(height * 0.42f * scale), side.color?.let { safeParseColorFallback(it, Color.White) } ?: own)
+            else Wave(isPlaying, Modifier.width(height * 1.2f * scale).height(height * 0.6f * scale), side.color?.let { safeParseColorFallback(it, Color.White) } ?: own, waves = 1.6f, stroke = 2.dp, stepMs = SMALL_WAVE_STEP_MS)
         }, height
     )
 }
@@ -415,39 +430,63 @@ internal fun Cover(cover: Bitmap?, size: Dp, corner: Dp, isSpinning: Boolean = f
     }
 }
 
-/** Redrawn a few times per second: a smooth wave would keep the screen at 120 Hz while music plays. */
+/** As high as the music is loud, and flat when it stops. Every redraw costs the same whatever is drawn, so [stepMs] is what sets the battery it takes. */
 @Composable
-internal fun Bars(isPlaying: Boolean, modifier: Modifier, accent: Color? = null) {
+internal fun Wave(isPlaying: Boolean, modifier: Modifier, accent: Color? = null, waves: Float, stroke: Dp, stepMs: Long = WAVE_STEP_MS) {
     val color = LocalInk.current.accent(accent)
-    var step by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    /** Height and phase together: two states would draw every step twice. */
+    var shape by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(isPlaying) {
-        while (isPlaying) {
-            delay(BAR_STEP_MS)
-            step++
+        // For those who turned animations off in the phone.
+        if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        // Off the main thread: both the start and each read wait for the audio service.
+        if (isPlaying) withContext(Dispatchers.Default) {
+            val power = context.getSystemService(PowerManager::class.java)
+            SoundMeter(context).use { meter ->
+                while (true) {
+                    if (power.isInteractive && !power.isPowerSaveMode) {
+                        val level = meter.read()
+                        // Changed inside a frame, it is drawn in that one. Outside, each step takes two.
+                        withFrameNanos { shape = Offset(shape.x + stepMs / 200f, shape.y + (level - shape.y) * (stepMs / 130f).coerceAtMost(0.8f)) }
+                    }
+                    delay(stepMs)
+                }
+            }
         }
+        while (shape.y > 0.01f) {
+            shape = shape.copy(y = shape.y * 0.6f)
+            delay(WAVE_STEP_MS)
+        }
+        shape = shape.copy(y = 0f)
     }
+    val path = remember { Path() }
     Box(modifier.drawBehind {
-        val barWidth = size.width / (BAR_LEVELS.size * 2 - 1)
-        BAR_LEVELS.forEachIndexed { index, levels ->
-            val level = if (isPlaying) levels[step % levels.size] else 0.2f
-            val barHeight = size.height * level
-            drawRoundRect(
-                color,
-                topLeft = Offset(index * 2 * barWidth, (size.height - barHeight) / 2),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barWidth / 2)
-            )
+        val (phase, height) = shape
+        val line = Stroke(stroke.toPx(), cap = StrokeCap.Round)
+        val points = (waves * WAVE_POINTS).toInt()
+        val room = size.width - line.width
+        WAVE_ALPHAS.forEachIndexed { index, alpha ->
+            val tall = height * (size.height - line.width) / 2 * (1f - index * 0.22f)
+            path.rewind()
+            for (step in 0..points) {
+                val at = step / points.toFloat()
+                // Still at both ends.
+                val y = size.height / 2 + sin(at * waves * 2 * PI.toFloat() + phase * (1f + index * 0.3f) + index) * sin(PI.toFloat() * at) * tall
+                if (step == 0) path.moveTo(line.width / 2, y) else path.lineTo(line.width / 2 + at * room, y)
+            }
+            drawPath(path, color, alpha, line)
         }
     })
 }
 
-private const val BAR_STEP_MS = 300L
-private val BAR_LEVELS = listOf(
-    floatArrayOf(0.4f, 0.8f, 0.5f, 0.9f, 0.6f),
-    floatArrayOf(0.9f, 0.5f, 1.0f, 0.6f),
-    floatArrayOf(0.6f, 1.0f, 0.7f, 0.4f, 0.8f, 0.5f),
-    floatArrayOf(0.5f, 0.7f, 0.3f)
-)
+private const val WAVE_STEP_MS = 66L
+/** The one of the capsule is there for the whole song. */
+private const val SMALL_WAVE_STEP_MS = 150L
+/** For each wave. */
+private const val WAVE_POINTS = 14
+private val WAVE_ALPHAS = floatArrayOf(1f, 0.5f, 0.25f)
+private val WAVE_HEIGHT = 44.dp
 
 private fun musicCardHeight(music: NowPlaying?): Dp = MUSIC_CARD_HEIGHT + if (music != null && music.duration > 0) SEEK_HEIGHT else 0.dp
 
@@ -488,8 +527,8 @@ internal fun MusicCardContent(
                 Text(title, color = LocalInk.current.main, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 artist?.let { Text(it, color = LocalInk.current.soft, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            Bars(isPlaying, Modifier.width(22.dp).height(20.dp), accent)
         }
+        Wave(isPlaying, Modifier.fillMaxWidth().height(WAVE_HEIGHT), accent, waves = 3.2f, stroke = 2.5.dp)
         seekBar()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             CardButton(Icons.Filled.SkipPrevious, R.string.panel_music_previous, onClick = onPrevious)

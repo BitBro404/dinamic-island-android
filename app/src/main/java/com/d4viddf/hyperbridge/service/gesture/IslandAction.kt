@@ -12,6 +12,8 @@ data class IslandAction(val kind: Kind, val app: String? = null) {
         DELETE(R.string.island_action_delete, needsCapsule = true),
         HIDE(R.string.island_action_hide, needsCapsule = true),
         SWITCH(R.string.island_action_switch, needsCapsule = true),
+        /** To the side of the swipe. With nothing else to show, it deletes the alert. */
+        BROWSE(R.string.island_action_browse, needsCapsule = true),
         SHADE(R.string.island_action_shade),
         WEATHER(R.string.island_action_weather),
         PANEL(R.string.island_action_panel),

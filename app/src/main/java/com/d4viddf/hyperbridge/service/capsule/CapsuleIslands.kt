@@ -9,8 +9,10 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.drawable.toBitmap
+import com.d4viddf.hyperbridge.models.NotificationType
 import com.d4viddf.hyperbridge.service.PermanentIslandManager
 import com.d4viddf.hyperbridge.service.charging.ChargingIslandController
+import com.d4viddf.hyperbridge.service.payment.PaymentIslandController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -25,6 +27,7 @@ class CapsuleIsland(
     /** Null for the islands of this app itself, such as the one of charging. */
     val app: CapsuleApp?,
     val event: CapsuleEvent?,
+    val level: NoticeLevel,
     val notification: Notification
 )
 
@@ -43,6 +46,7 @@ object CapsuleIslands {
 
     /** In the notifications of the app: the kind of the one behind them. */
     const val EXTRA_TYPE = "hyper_island_type"
+    internal const val APP_ICON = "app_icon"
     /** The key of the notification behind them, which carries the package of its app. */
     const val EXTRA_SOURCE_KEY = "hyper_original_key"
     private const val ICON_PX = 192
@@ -105,7 +109,11 @@ object CapsuleIslands {
         val extras = notification.extras
         if (extras.containsKey("miui.focus.rv")) return null
         val focus = IslandContent.parse(extras.getString("miui.focus.param"))
-        val content = focus ?: standard(notification) ?: return null
+        val type = extras.getString(EXTRA_TYPE)
+        val source = packageOf(extras.getString(EXTRA_SOURCE_KEY))
+        val app = if (withPictures) source?.let { app(context, it) } else null
+        val isNotice = type == NotificationType.MESSAGE.name || type == NotificationType.STANDARD.name
+        val content = (focus ?: standard(notification) ?: return null).let { if (isNotice && app?.icon != null) it.named(APP_ICON) else it }
         val focusPictures = extras.getBundle("miui.focus.pics")
         val focusActions = extras.getBundle("miui.focus.actions")
         fun picture(key: String): Icon? = when {
@@ -116,7 +124,6 @@ object CapsuleIslands {
         fun action(key: String): Notification.Action? =
             if (focus != null) focusActions?.getParcelable(key, Notification.Action::class.java)
             else notification.actions?.getOrNull(key.toInt())
-        val type = extras.getString(EXTRA_TYPE)
         val isCharging = id == ChargingIslandController.NOTIFICATION_ID
         val isRunning = content.clock != null || content.progress != null
         // A timer or a download that moves on has nothing new to say.
@@ -126,7 +133,7 @@ object CapsuleIslands {
             id = id,
             content = content,
             pictures = if (!withPictures) emptyMap() else listOfNotNull(content.leftPic, content.rightPic, content.smallPic, content.cardPic).distinct()
-                .mapNotNull { key -> picture(key)?.let { bitmap(context, it) }?.let { key to it } }.toMap(),
+                .mapNotNull { key -> (if (key == APP_ICON) app?.icon else picture(key)?.let { bitmap(context, it) })?.let { key to it } }.toMap(),
             actions = content.actions.mapNotNull { (key, title) ->
                 val action = action(key) ?: return@mapNotNull null
                 val label = action.title?.toString()?.takeIf { it.isNotBlank() } ?: title.orEmpty()
@@ -136,7 +143,8 @@ object CapsuleIslands {
             since = if (isRepeated) previous.since else SystemClock.elapsedRealtime(),
             tint = CapsuleTint.of(type, isCharging, content),
             event = CapsuleEvent.of(type, isCharging),
-            app = if (withPictures) packageOf(extras.getString(EXTRA_SOURCE_KEY))?.let { app(context, it) } else null,
+            level = if (id == PaymentIslandController.NOTIFICATION_ID) NoticeLevel.GOOGLE else NoticeLevel.of(type, source),
+            app = app,
             notification = notification
         )
     }

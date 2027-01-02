@@ -383,10 +383,6 @@ abstract class BaseTranslator(
             val rawTitle = androidAction.title?.toString() ?: ""
             val isMarkAsRead = androidAction.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ || rawTitle.equals("mark as read", ignoreCase = true)
 
-            if (config.removeOriginalNotification == true && hasRemoteInput) {
-                return@forEachIndexed
-            }
-
             val uniqueKey = "act_${sbn.key.hashCode()}_$index"
 
             val actionConfig = resolveActionConfig(theme, sbn.packageName, rawTitle)
@@ -448,6 +444,7 @@ abstract class BaseTranslator(
                         putExtra("pending_intent", androidAction.actionIntent)
                         putExtra("result_key", androidAction.remoteInputs!![0].resultKey)
                         putExtra("package_name", sbn.packageName)
+                        putExtra(com.d4viddf.hyperbridge.receiver.IslandActionReceiver.EXTRA_SOURCE_KEY, sbn.key)
                     }
                     PendingIntent.getBroadcast(
                         context,

@@ -4,6 +4,7 @@ import android.os.SystemClock
 import com.d4viddf.hyperbridge.service.gesture.HiddenIsland
 import com.d4viddf.hyperbridge.service.gesture.PlacedIsland
 import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
+import com.d4viddf.hyperbridge.service.capsule.NoticeLevel
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
@@ -542,6 +543,11 @@ class NotificationReaderService : NotificationListenerService() {
         systemToggleIslandController.start()
 
         serviceScope.launch { preferences.allowedPackagesFlow.collectLatest { allowedPackageSet = it } }
+        serviceScope.launch(Dispatchers.IO) {
+            val launchable = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            val known = launchable.map { it.activityInfo.packageName }.filter(NoticeLevel::isKnown) + NoticeLevel.GOOGLE_SERVICES
+            preferences.enableKnownAppsOnce(known).forEach { DiagnosticsStore.record("APP", "enabled", it) }
+        }
         serviceScope.launch { preferences.limitModeFlow.collectLatest { currentMode = it } }
         serviceScope.launch { preferences.appPriorityListFlow.collectLatest { appPriorityList = it } }
         serviceScope.launch { preferences.globalBlockedTermsFlow.collectLatest { globalBlockedTerms = it } }
@@ -983,6 +989,32 @@ class NotificationReaderService : NotificationListenerService() {
         }
     }
 
+    private fun closeIsland(logicalKey: String, island: ActiveIsland) {
+        timeoutJobs.remove(logicalKey)?.cancel()
+        try {
+            ShizukuManager.cancelPlain(this, island.id)
+        } catch (_: Exception) {}
+        cleanupCache(logicalKey)
+    }
+
+    /** The user already answered: the conversation is read, and what they wrote is not news to them. */
+    private fun closeAnswered(sbn: StatusBarNotification) {
+        val markAsRead = sbn.notification.actions?.firstOrNull {
+            it.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ && it.remoteInputs.isNullOrEmpty()
+        }
+        try {
+            markAsRead?.actionIntent?.send()
+        } catch (e: PendingIntent.CanceledException) {
+            Log.w(TAG, "Could not mark as read: ${e.javaClass.simpleName}")
+        }
+        val logicalKey = sourceToLogicalKeys[sbn.key] ?: sbn.key
+        activeIslands[logicalKey]?.let { closeIsland(logicalKey, it) }
+        removeOriginalSource(sbn.key)
+    }
+
+    /** The island behind a notification of another app, while it is there. */
+    fun islandOf(sourceKey: String): ActiveIsland? = activeIslands[sourceToLogicalKeys[sourceKey] ?: sourceKey]
+
     /**
      * Called after the user ran a background action (mark as read, archive...) from an island.
      * Closes that island and the source notification if it is still there. Progress, call,
@@ -997,15 +1029,11 @@ class NotificationReaderService : NotificationListenerService() {
                     return@withLock
                 }
                 Log.d(TAG, "${island.type} REMOVE after island action bridgeId=${island.id}")
-                timeoutJobs.remove(logicalKey)?.cancel()
                 if (isSourceNotificationActive(sourceKey)) {
                     intentionallyRemovedKeys[sourceKey] = System.currentTimeMillis()
                     cancelNotification(sourceKey)
                 }
-                try {
-                    ShizukuManager.cancelPlain(this@NotificationReaderService, island.id)
-                } catch (_: Exception) {}
-                cleanupCache(logicalKey)
+                closeIsland(logicalKey, island)
             }
         }
     }
@@ -1505,7 +1533,12 @@ class NotificationReaderService : NotificationListenerService() {
     }
 
     private fun enqueueSourceNotification(sbn: StatusBarNotification, recovery: Boolean = false) {
-        if (shouldIgnore(sbn.packageName) || !isAppAllowed(sbn.packageName)) return
+        if (shouldIgnore(sbn.packageName)) return
+        if (!isAppAllowed(sbn.packageName)) {
+            // Running tasks repeat theirs all the time and would push everything else out of the log.
+            if (!sbn.isOngoing) DiagnosticsStore.record("APP", "ignored", sbn.packageName, "app-not-enabled")
+            return
+        }
         // The permanent "connected to" status gets a brief island of its own.
         if (PcLinkIslandController.computers(sbn) != null) return
         // An alert, not a running clock: it has a brief island too.
@@ -1661,6 +1694,10 @@ class NotificationReaderService : NotificationListenerService() {
         )
     }
 
+    private fun isOwnReply(notification: Notification): Boolean = NotificationContentResolver.isOwnReply(
+        extractMessageContent(notification), hasReplyHistory = notification.extras.containsKey(Notification.EXTRA_REMOTE_INPUT_HISTORY)
+    )
+
     private fun extractMessageContent(notification: Notification): List<MessageContentCandidate> {
         return try {
             val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
@@ -1668,7 +1705,8 @@ class NotificationReaderService : NotificationListenerService() {
                 MessageContentCandidate(
                     sender = message.person?.name?.toString(),
                     text = message.text?.toString(),
-                    timestamp = message.timestamp
+                    timestamp = message.timestamp,
+                    isOwn = message.person.let { it == null || it.key == style.user.key && it.name?.toString() == style.user.name?.toString() }
                 )
             }.orEmpty()
         } catch (_: Exception) {
@@ -1813,6 +1851,12 @@ class NotificationReaderService : NotificationListenerService() {
             val resolvedContent = resolveNotificationContent(sbn)
             val typeBeforeRules = detectNotificationType(sbn)
             endCallRewrittenAsFollowUp(sbn, typeBeforeRules)
+
+            if (typeBeforeRules == NotificationType.MESSAGE && sbn.isClearable && isOwnReply(sbn.notification)) {
+                DiagnosticsStore.record(typeBeforeRules.name, "ignored", sbn.packageName, "own-reply")
+                closeAnswered(sbn)
+                return
+            }
 
             if (isJunkNotification(sbn, resolvedContent)) {
                 DiagnosticsStore.record(typeBeforeRules.name, "ignored", sbn.packageName, "junk-or-empty")
@@ -3054,6 +3098,9 @@ class NotificationReaderService : NotificationListenerService() {
                 notification.category == Notification.CATEGORY_NAVIGATION || extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true
         if (hasProgress || isSpecial) return false
         if (title.isEmpty() && text.isEmpty()) return true
+        val ranking = Ranking()
+        val isMinimal = currentRanking?.getRanking(sbn.key, ranking) == true && ranking.importance <= NotificationManager.IMPORTANCE_MIN
+        if (NoticeLevel.isServiceNoise(pkg, isPermanent = sbn.isOngoing, isMinimal) && detectNotificationType(sbn) == NotificationType.STANDARD) return true
         if (title.equals(pkg, ignoreCase = true) || text.equals(pkg, ignoreCase = true)) return true
         val blockedTerms = preferences.getGlobalBlockedTermsSync().ifEmpty { globalBlockedTerms }
         if (blockedTerms.any { "$title $text".contains(it, true) }) return true

@@ -571,6 +571,12 @@
     <string name="inline_reply_title">Respuesta rápida</string>
     <string name="customize_inline_reply">Personalizar el diseño de la respuesta</string>
     <string name="reply_hint">Responder...</string>
+    <string name="reply_to">Responder a %1$s</string>
+    <string name="reply_send">Enviar</string>
+    <string name="reply_sent">Enviado</string>
+    <string name="reply_failed">No se pudo enviar. Tu texto sigue aquí; prueba desde la app.</string>
+    <string name="wave_sound">Onda con el sonido real</string>
+    <string name="wave_sound_desc">Android pide el micrófono para medir lo que suena en el teléfono. No se graba ni se envía nada.</string>
     <string name="perm_display_title">Mostrar sobre otras aplicaciones</string>
     <string name="perm_display_onboard_desc">Requerido para mostrar la ventana de respuesta rápida.</string>
     <!-- Guides & Documentation -->
@@ -2145,6 +2151,7 @@
     <string name="island_action_source">Abrir la app del aviso</string>
     <string name="island_action_delete">Borrar el aviso</string>
     <string name="island_action_hide">Ocultar el aviso</string>
+    <string name="island_action_browse">Cambiar de isla, o borrar la única</string>
     <string name="island_action_switch">Mostrar la siguiente isla</string>
     <string name="island_action_shade">Notificaciones o ajustes, según el lado</string>
     <string name="island_action_play_pause">Pausar o reanudar la música</string>
@@ -2208,8 +2215,8 @@
     <string name="notice_buttons_filled">Rellenos</string>
     <string name="notice_buttons_soft">Suaves</string>
     <string name="notice_buttons_outline">Con borde</string>
-    <string name="notice_seconds">Permanece abierto</string>
-    <string name="notice_seconds_auto">Automático</string>
+    <string name="notice_seconds">Se abre solo</string>
+    <string name="notice_seconds_auto">No</string>
     <string name="notice_color">Color</string>
     <string name="notice_color_notice">Del aviso</string>
     <string name="notice_color_app">Del icono de la app</string>

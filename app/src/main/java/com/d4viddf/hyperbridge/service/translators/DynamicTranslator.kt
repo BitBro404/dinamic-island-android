@@ -1381,6 +1381,7 @@ class DynamicTranslator(
                             putExtra("pending_intent", targetIntent)
                             putExtra("result_key", remoteInput?.resultKey ?: "key_text_reply")
                             putExtra("package_name", sbn.packageName)
+                            putExtra(com.d4viddf.hyperbridge.receiver.IslandActionReceiver.EXTRA_SOURCE_KEY, sbn.key)
                         }
                         val pending = android.app.PendingIntent.getBroadcast(
                             context,
@@ -1777,6 +1778,7 @@ class DynamicTranslator(
                             putExtra("pending_intent", targetIntent)
                             putExtra("result_key", remoteInput?.resultKey ?: "key_text_reply")
                             putExtra("package_name", sbn.packageName)
+                            putExtra(com.d4viddf.hyperbridge.receiver.IslandActionReceiver.EXTRA_SOURCE_KEY, sbn.key)
                         }
                         val pending = android.app.PendingIntent.getBroadcast(
                             context,

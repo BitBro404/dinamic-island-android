@@ -18,10 +18,17 @@ class NoticeStyleTest {
     }
 
     @Test
-    fun aNoticeThatDoesNotOpenByItselfStaysClosed() {
-        assertEquals(0, NoticeStyle(seconds = 9).openSeconds(0))
-        assertEquals(9, NoticeStyle(seconds = 9).openSeconds(5))
-        assertEquals(5, NoticeStyle().openSeconds(5))
+    fun aNoticeStaysClosedUnlessTheUserGaveItATime() {
+        assertEquals(0, NoticeStyle().openSeconds(5, isCall = false))
+        assertEquals(9, NoticeStyle(seconds = 9).openSeconds(5, isCall = false))
+        assertEquals(0, NoticeStyle(seconds = 9).openSeconds(0, isCall = false))
+    }
+
+    @Test
+    fun aCallStillOpensToBeAnswered() {
+        assertEquals(5, NoticeStyle().openSeconds(5, isCall = true))
+        assertEquals(9, NoticeStyle(seconds = 9).openSeconds(5, isCall = true))
+        assertEquals(0, NoticeStyle().openSeconds(0, isCall = true))
     }
 
     @Test

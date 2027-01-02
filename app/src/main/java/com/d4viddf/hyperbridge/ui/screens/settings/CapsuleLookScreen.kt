@@ -1,5 +1,8 @@
 package com.d4viddf.hyperbridge.ui.screens.settings
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.app.Notification
 import android.content.Context
 import android.graphics.Bitmap
@@ -86,10 +89,12 @@ import com.d4viddf.hyperbridge.service.capsule.LocalCapsuleStyle
 import com.d4viddf.hyperbridge.service.capsule.MUSIC_CARD_HEIGHT
 import com.d4viddf.hyperbridge.service.capsule.MusicCardContent
 import com.d4viddf.hyperbridge.service.capsule.MusicRest
+import com.d4viddf.hyperbridge.service.capsule.NoticeLevel
 import com.d4viddf.hyperbridge.service.capsule.NoticeStyle
 import com.d4viddf.hyperbridge.service.capsule.OwnCard
 import com.d4viddf.hyperbridge.service.capsule.OwnCardView
 import com.d4viddf.hyperbridge.service.capsule.SEEK_HEIGHT
+import com.d4viddf.hyperbridge.service.capsule.SoundMeter
 import com.d4viddf.hyperbridge.service.capsule.SeekLine
 import com.d4viddf.hyperbridge.service.capsule.SideScope
 import com.d4viddf.hyperbridge.service.capsule.accent
@@ -291,6 +296,11 @@ private fun NoticeSettings(
 
 @Composable
 private fun MusicSettings(style: CapsuleStyle, save: (CapsuleStyle) -> Unit) {
+    val context = LocalContext.current
+    var hasSound by remember { mutableStateOf(SoundMeter.hasPermission(context)) }
+    val askForSound = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasSound = it }
+    // Android has its own place to take the permission away.
+    if (!hasSound) SwitchRow(R.string.wave_sound, R.string.wave_sound_desc, checked = false) { askForSound.launch(Manifest.permission.RECORD_AUDIO) }
     Choice(R.string.capsule_style_cover, CapsuleStyle.CoverShape.entries, style.cover, { it.labelRes }) { save(style.copy(cover = it)) }
     SwitchRow(R.string.capsule_style_spin, R.string.capsule_style_spin_desc, style.spins, enabled = style.cover.canSpin) { save(style.copy(spins = it)) }
     Choice(R.string.look_play_shape, CapsuleStyle.CoverShape.entries, style.playShape, { it.labelRes }) { save(style.copy(playShape = it)) }
@@ -464,10 +474,10 @@ private fun island(
     content = IslandContent(
         leftPic = PICTURE, leftText = left, rightPic = null, rightText = right, clock = clock, progress = progress, smallPic = PICTURE,
         title = title, detail = detail, cardPic = PICTURE, actions = emptyList(), color = color, opensFor = 0
-    ),
-    pictures = mapOf(PICTURE to picture),
+    ).let { if (tint == CapsuleTint.MESSAGE && app?.icon != null) it.named(CapsuleIslands.APP_ICON) else it },
+    pictures = listOfNotNull(PICTURE to picture, app?.icon?.let { CapsuleIslands.APP_ICON to it }).toMap(),
     actions = buttons.map { CapsuleAction(it, null, Notification.Action.Builder(null, it, null).build()) },
-    since = SystemClock.elapsedRealtime(), tint = tint, app = app, event = event,
+    since = SystemClock.elapsedRealtime(), tint = tint, app = app, event = event, level = NoticeLevel.SYSTEM,
     notification = Notification().apply { `when` = System.currentTimeMillis() }
 )
 

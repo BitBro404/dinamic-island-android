@@ -309,6 +309,15 @@ class AppPreferences internal constructor(
         }
     }
 
+    /** Only the first time, so the ones the user turns off stay off. @return the ones that were off. */
+    suspend fun enableKnownAppsOnce(packageNames: Collection<String>): Set<String> {
+        if (dao.getSetting(SettingsKeys.KNOWN_APPS_ENABLED) == "true") return emptySet()
+        val added = packageNames.toSet() - dao.getSetting(SettingsKeys.ALLOWED_PACKAGES).deserializeSet()
+        added.forEach { toggleApp(it, true) }
+        save(SettingsKeys.KNOWN_APPS_ENABLED, "true")
+        return added
+    }
+
     suspend fun toggleApp(packageName: String, isEnabled: Boolean) {
         val currentString = dao.getSetting(SettingsKeys.ALLOWED_PACKAGES)
         val currentSet = currentString.deserializeSet()

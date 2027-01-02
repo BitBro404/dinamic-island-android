@@ -690,6 +690,12 @@
     <string name="inline_reply_title">Inline Reply</string>
     <string name="customize_inline_reply">Customize inline reply overlay</string>
     <string name="reply_hint">Reply...</string>
+    <string name="reply_to">Reply to %1$s</string>
+    <string name="reply_send">Send</string>
+    <string name="reply_sent">Sent</string>
+    <string name="reply_failed">Could not send it. Your text is still here; try from the app.</string>
+    <string name="wave_sound">Wave with the real sound</string>
+    <string name="wave_sound_desc">Android asks for the microphone to measure what the phone plays. Nothing is recorded or sent.</string>
 
     <string name="perm_display_title">Display over other apps</string>
     <string name="perm_display_onboard_desc">Required to show the custom inline reply overlay.</string>
@@ -2269,6 +2275,7 @@
     <string name="island_action_source">Open the app of the alert</string>
     <string name="island_action_delete">Delete the alert</string>
     <string name="island_action_hide">Hide the alert</string>
+    <string name="island_action_browse">Change island, or delete the only one</string>
     <string name="island_action_switch">Show the next island</string>
     <string name="island_action_shade">Notifications or settings, depending on the side</string>
     <string name="island_action_play_pause">Pause or resume the music</string>
@@ -2332,8 +2339,8 @@
     <string name="notice_buttons_filled">Filled</string>
     <string name="notice_buttons_soft">Soft</string>
     <string name="notice_buttons_outline">Outline</string>
-    <string name="notice_seconds">Stays open for</string>
-    <string name="notice_seconds_auto">Automatic</string>
+    <string name="notice_seconds">Opens by itself</string>
+    <string name="notice_seconds_auto">No</string>
     <string name="notice_color">Color</string>
     <string name="notice_color_notice">From the notice</string>
     <string name="notice_color_app">From the app icon</string>

@@ -44,6 +44,11 @@ data class IslandContent(
     /** Seconds the card opens by itself when the island arrives; 0 when it stays closed. */
     val opensFor: Int
 ) {
+    /** Closed, it only tells the app, with its icon [appPic], and who or what it is about. The card keeps the rest. */
+    fun named(appPic: String): IslandContent =
+        if (title == null || clock != null || progress != null) this
+        else copy(leftPic = appPic, leftText = null, rightText = title, cardPic = cardPic ?: leftPic ?: smallPic)
+
     companion object {
         private const val DEFAULT_OPEN_SECONDS = 5
 

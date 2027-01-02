@@ -21,6 +21,7 @@ import com.d4viddf.hyperbridge.models.NotificationType
 import com.d4viddf.hyperbridge.models.SmartActionType
 import com.d4viddf.hyperbridge.models.theme.HyperTheme
 import com.d4viddf.hyperbridge.models.theme.NavigationModule
+import com.d4viddf.hyperbridge.service.capsule.NoticeLevel
 import com.d4viddf.hyperbridge.service.recording.ScreenRecordingClassifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -250,7 +251,7 @@ class AppListViewModel(application: Application) : AndroidViewModel(application)
     fun refreshApps() {
         viewModelScope.launch {
             _isLoading.value = true
-            val apps = getLaunchableApps()
+            val apps = getLaunchableApps() + listOfNotNull(loadPackageAppInfo(NoticeLevel.GOOGLE_SERVICES))
             _installedApps.value = apps
             _screenRecorderIntegrationApp.value = loadPackageAppInfo(
                 ScreenRecordingClassifier.PACKAGE_NAME

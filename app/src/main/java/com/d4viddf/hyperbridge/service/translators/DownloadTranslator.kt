@@ -8,6 +8,7 @@ import com.d4viddf.hyperbridge.data.theme.ThemeRepository
 import com.d4viddf.hyperbridge.models.HyperIslandData
 import com.d4viddf.hyperbridge.models.IslandConfig
 import com.d4viddf.hyperbridge.models.theme.HyperTheme
+import com.d4viddf.hyperbridge.service.transfer.FileTransfer
 import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
 import io.github.d4viddf.hyperisland_kit.HyperPicture
 import io.github.d4viddf.hyperisland_kit.models.ImageTextInfoLeft
@@ -27,7 +28,8 @@ class DownloadTranslator(context: Context, repo: ThemeRepository) : BaseTranslat
         picKey: String,
         config: IslandConfig,
         theme: HyperTheme?,
-        isUpdate: Boolean
+        isUpdate: Boolean,
+        transfer: FileTransfer.State? = null
     ): HyperIslandData {
 
         val themeProgressColor = theme?.defaultProgress?.activeColor
@@ -58,9 +60,10 @@ class DownloadTranslator(context: Context, repo: ThemeRepository) : BaseTranslat
         } else {
             textPercent ?: 0
         }).coerceIn(0, 100)
-        val isIndeterminate = indeterminate && textPercent == null
+        val isIndeterminate = (indeterminate || transfer != null && max <= 0) && textPercent == null
         val isTextFinished = finishKeywords.any { textContent.contains(it, ignoreCase = true) }
-        val isFinished = percent >= 100 || isTextFinished
+        val isFailed = transfer == FileTransfer.State.FAILED
+        val isFinished = if (transfer != null) isFailed || transfer == FileTransfer.State.DONE else percent >= 100 || isTextFinished
 
         val tickKey = "${picKey}_tick"
         val hiddenKey = "hidden_pixel"
@@ -69,18 +72,21 @@ class DownloadTranslator(context: Context, repo: ThemeRepository) : BaseTranslat
         builder.addPicture(getTransparentPicture(hiddenKey))
 
         if (isFinished) {
-            if (customTick != null) {
+            if (isFailed) {
+                builder.addPicture(getColoredPicture(tickKey, R.drawable.rounded_cancel_24, "#FF3B30"))
+            } else if (customTick != null) {
                 builder.addPicture(HyperPicture(tickKey, customTick))
             } else {
                 builder.addPicture(getColoredPicture(tickKey, R.drawable.rounded_check_circle_24, themeFinishColor))
             }
         }
 
-        val actions = extractBridgeActions(sbn, config, theme)
+        // A file is accepted in the window of Android. Once it moves, the only button left is the one that stops it.
+        val actions = if (transfer != null && (isFinished || max <= 0)) emptyList() else extractBridgeActions(sbn, config, theme)
 
         builder.setChatInfo(
             title = title,
-            content = if (isFinished) context.getString(R.string.download_complete) else textContent,
+            content = if (isFinished && transfer == null) context.getString(R.string.download_complete) else textContent,
             pictureKey = picKey,
             appPkg = sbn.packageName
         )
@@ -91,7 +97,7 @@ class DownloadTranslator(context: Context, repo: ThemeRepository) : BaseTranslat
 
         if (isFinished) {
             builder.setBigIslandInfo(
-                left = ImageTextInfoLeft(1, PicInfo(1, hiddenKey)),
+                left = ImageTextInfoLeft(1, PicInfo(1, if (transfer != null) picKey else hiddenKey)),
                 right = ImageTextInfoRight(2, PicInfo(1, tickKey))
             )
             builder.setSmallIsland(tickKey)

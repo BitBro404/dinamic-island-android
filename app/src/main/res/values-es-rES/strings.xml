@@ -2082,8 +2082,8 @@
     <string name="weather_island_desc">Envía tu ubicación aproximada (cerca de 1 km) a Open-Meteo. Elige «Permitir todo el tiempo» para que se actualice en segundo plano.</string>
     <string name="bluetooth_island_battery">Batería %1$d%%</string>
     <string name="bluetooth_island_connected">Conectado</string>
-    <string name="bluetooth_island_title">Batería de audífonos y reloj</string>
-    <string name="bluetooth_island_desc">Muestra la batería un momento cuando se conectan.</string>
+    <string name="bluetooth_island_title">Batería del reloj</string>
+    <string name="bluetooth_island_desc">Muestra la batería un momento cuando se conecta. Con los audífonos solo sale la música.</string>
     <string name="panel_brightness">Brillo</string>
     <string name="panel_volume">Volumen multimedia</string>
     <string name="panel_torch">Linterna</string>
@@ -2344,6 +2344,19 @@
     <string name="reminder_minutes">%1$d min</string>
     <string name="reminder_one">Pendiente</string>
     <string name="reminder_many">%1$d pendientes</string>
+    <string name="hotspot_devices_label">Equipos conectados</string>
+    <string name="hotspot_desc">Muestra en la cápsula propia los equipos conectados y su velocidad mientras compartes tu conexión.</string>
+    <string name="hotspot_download">Descarga</string>
+    <string name="hotspot_upload">Carga</string>
+    <string name="hotspot_session">Esta sesión: %s</string>
+    <plurals name="hotspot_devices">
+        <item quantity="one">%d equipo conectado</item>
+        <item quantity="many">%d equipos conectados</item>
+        <item quantity="other">%d equipos conectados</item>
+    </plurals>
+    <string name="notice_level_workout">Entrenamiento</string>
+    <string name="notice_level_transfer">Transferencias de archivos</string>
+    <string name="transfers_desc">Muestra en la isla los archivos que envías o recibes por Bluetooth, Quick Share o Xiaomi Share. Los sigues aceptando en la ventana de Android.</string>
     <string name="notice_level_travel">Rutas y viajes</string>
     <string name="trip_apps_desc">Elige las apps cuyos viajes y pedidos puede seguir la isla. Solo lee los avisos que ya te mandan, nunca tu ubicación. Para una web, elige su navegador</string>
     <string name="trip_apps_empty">Aún no se sigue ninguna app</string>

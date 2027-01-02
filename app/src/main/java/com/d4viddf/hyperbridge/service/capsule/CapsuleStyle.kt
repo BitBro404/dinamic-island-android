@@ -188,16 +188,18 @@ enum class CapsuleTint(val labelRes: Int) {
 
 /** A change of the system that two icons can tell. */
 enum class CapsuleEvent {
-    ON, OFF, CHARGING;
+    ON, OFF, CHARGING, HOTSPOT;
 
     companion object {
         const val TYPE_ON = "EVENT_ON"
         const val TYPE_OFF = "EVENT_OFF"
+        const val TYPE_HOTSPOT = "HOTSPOT"
 
         fun of(type: String?, isCharging: Boolean): CapsuleEvent? = when {
             isCharging -> CHARGING
             type == TYPE_ON -> ON
             type == TYPE_OFF -> OFF
+            type == TYPE_HOTSPOT -> HOTSPOT
             else -> null
         }
     }

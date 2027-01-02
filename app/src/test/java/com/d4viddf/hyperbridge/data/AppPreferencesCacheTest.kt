@@ -216,6 +216,24 @@ class AppPreferencesCacheTest {
     }
 
     @Test
+    fun transfersAreShownUntilTheUserTurnsThemOff() = kotlinx.coroutines.runBlocking {
+        assertTrue(preferences.showsTransfersSync())
+        preferences.setShowTransfers(false)
+        assertFalse(preferences.showsTransfersSync())
+        assertFalse(preferences.showTransfersFlow.first())
+    }
+
+    @Test
+    fun theHotspotIsShownInMbpsUntilTheUserChanges() = kotlinx.coroutines.runBlocking {
+        assertTrue(preferences.hotspotIslandFlow.first())
+        assertTrue(preferences.hotspotMbpsFlow.first())
+        preferences.setHotspotIsland(false)
+        preferences.setHotspotMbps(false)
+        assertFalse(preferences.hotspotIslandFlow.first())
+        assertFalse(preferences.hotspotMbpsFlow.first())
+    }
+
+    @Test
     fun theDetailsOfChargingAreOffUntilTheUserWantsThem() = kotlinx.coroutines.runBlocking {
         assertFalse(preferences.chargingDesignFlow.first().showDetails)
         preferences.setChargingDetails(true)

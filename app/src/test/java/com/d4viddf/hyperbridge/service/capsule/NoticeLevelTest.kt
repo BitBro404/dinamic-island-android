@@ -78,7 +78,7 @@ class NoticeLevelTest {
     }
 
     private val usualOrder = listOf(
-        NoticeLevel.CALL, NoticeLevel.TRAVEL, NoticeLevel.WORK, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.MUSIC, NoticeLevel.CHARGING,
+        NoticeLevel.CALL, NoticeLevel.TRAVEL, NoticeLevel.WORKOUT, NoticeLevel.TRANSFER, NoticeLevel.WORK, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.MUSIC, NoticeLevel.HOTSPOT, NoticeLevel.CHARGING,
         NoticeLevel.BACKGROUND
     )
 
@@ -89,8 +89,27 @@ class NoticeLevelTest {
         val musicFirst = listOf(NoticeLevel.CALL, NoticeLevel.MUSIC) + (usualOrder - NoticeLevel.CALL - NoticeLevel.MUSIC)
         assertEquals(musicFirst, NoticeLevel.decodeOrder(NoticeLevel.encodeOrder(musicFirst)))
         assertEquals("calls stay first", musicFirst, NoticeLevel.decodeOrder(NoticeLevel.encodeOrder(musicFirst.drop(1) + NoticeLevel.CALL)))
-        assertEquals("a missing one goes after the one before it", NoticeLevel.CHARGING, NoticeLevel.decodeOrder("WORK,MUSIC,SOCIAL")[4])
+        assertEquals("a missing one goes after the one before it", NoticeLevel.CHARGING, NoticeLevel.decodeOrder("WORK,MUSIC,SOCIAL")[7])
         assertEquals("an order saved before routes had a level", NoticeLevel.TRAVEL, NoticeLevel.decodeOrder("MUSIC,WORK,SOCIAL,GOOGLE,SYSTEM,CHARGING,BACKGROUND")[1])
+    }
+
+    @Test
+    fun aWorkoutAndATransferGoBeforeTheMusicUntilTheUserMovesThem() {
+        val added = listOf(NoticeLevel.WORKOUT, NoticeLevel.TRANSFER, NoticeLevel.MUSIC)
+        listOf("MUSIC,TRAVEL,WORK,SOCIAL,GOOGLE,SYSTEM,CHARGING,BACKGROUND", "WORK,TRAVEL,SOCIAL,MUSIC,GOOGLE,SYSTEM,CHARGING,BACKGROUND").forEach { saved ->
+            val order = NoticeLevel.decodeOrder(saved)
+            assertEquals(saved, added, order.filter { it in added })
+            assertEquals(saved, NoticeLevel.entries.size, order.distinct().size)
+        }
+        val moved = listOf(NoticeLevel.CALL, NoticeLevel.MUSIC) + (usualOrder - NoticeLevel.CALL - NoticeLevel.MUSIC)
+        assertEquals("what the user moved stays", moved, NoticeLevel.decodeOrder(NoticeLevel.encodeOrder(moved)))
+    }
+
+    @Test
+    fun onlyTheTimerOfOpenGymIsAWorkout() {
+        assertEquals(NoticeLevel.WORKOUT, NoticeLevel.of("TIMER", "ch.duartesantos.opengym", chosen = mapOf("ch.duartesantos.opengym" to NoticeLevel.SYSTEM)))
+        assertEquals(NoticeLevel.SYSTEM, NoticeLevel.of("STANDARD", "ch.duartesantos.opengym"))
+        assertEquals(NoticeLevel.SYSTEM, NoticeLevel.of("TIMER", "com.android.deskclock"))
     }
 
     @Test

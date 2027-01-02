@@ -1,0 +1,69 @@
+package com.d4viddf.hyperbridge.service.hotspot
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
+import com.d4viddf.hyperbridge.R
+import com.d4viddf.hyperbridge.service.BridgeNotificationChannels
+import com.d4viddf.hyperbridge.service.capsule.CapsuleEvent
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
+
+/** Only for the capsule: HyperOS already has an island of its own for the hotspot. The capsule reads the speed while it shows it. */
+class HotspotIsland(private val context: Context) {
+    private var text: String? = null
+    private var shown: String? = null
+    private var isEnabled = false
+
+    /** [noticeText] is null when the hotspot is off. */
+    @Synchronized
+    fun update(noticeText: String?) {
+        text = noticeText
+        refresh()
+    }
+
+    @Synchronized
+    fun setEnabled(enabled: Boolean) {
+        isEnabled = enabled
+        refresh()
+    }
+
+    private fun refresh() {
+        val wanted = text.takeIf { isEnabled }
+        // The same notice again would bring back an island the user took away.
+        if (wanted == shown) return
+        shown = wanted
+        if (wanted == null) CapsuleIslands.drop(NOTIFICATION_ID) else CapsuleIslands.take(context, NOTIFICATION_ID, build(Hotspot.devices(wanted)))
+    }
+
+    private fun build(devices: Int?): Notification {
+        val settings = Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val icon = ContextCompat.getDrawable(context, R.drawable.ic_toggle_hotspot)?.mutate()?.apply { setTint(GREEN) }?.toBitmap(ICON_PX, ICON_PX)
+        return NotificationCompat.Builder(context, BridgeNotificationChannels.ACTIVE)
+            .setSmallIcon(R.drawable.ic_toggle_hotspot)
+            .setLargeIcon(icon)
+            .setContentTitle(context.getString(R.string.system_toggle_hotspot))
+            .setContentText(devices?.let { context.resources.getQuantityString(R.plurals.hotspot_devices, it, it) })
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, settings, PendingIntent.FLAG_IMMUTABLE))
+            // One more device is not a new notice.
+            .setOnlyAlertOnce(true)
+            .build().apply {
+                extras.putString(CapsuleIslands.EXTRA_TYPE, CapsuleEvent.TYPE_HOTSPOT)
+                devices?.let { extras.putInt(EXTRA_DEVICES, it) }
+            }
+    }
+
+    companion object {
+        val NOTIFICATION_ID = "hyperbridge_hotspot".hashCode()
+        const val EXTRA_DEVICES = "hyper_hotspot_devices"
+        private const val ICON_PX = 96
+        private val GREEN = Color.parseColor("#34C759")
+
+        /** The unit the user chose. */
+        @Volatile var isMbps = true
+    }
+}

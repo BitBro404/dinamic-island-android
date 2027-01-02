@@ -139,7 +139,7 @@ private const val HALO_OUT_MS = 900
 private const val NEW_ISLAND_MS = 1_500L
 
 internal fun CapsuleIsland.isWide(style: CapsuleStyle): Boolean {
-    val auto = event == CapsuleEvent.CHARGING || content.clock == null && !showsEvent(style) && style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
+    val auto = event == CapsuleEvent.CHARGING || event == CapsuleEvent.HOTSPOT || content.clock == null && !showsEvent(style) && style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
         listOfNotNull(content.leftText, content.rightText).any { it.length > SidesStyle.SHORT_TEXT || content.progress != null }
     return style.sidesOf(sideScope, app?.packageName).isWide(auto) {
         when (it) {

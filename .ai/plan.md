@@ -959,3 +959,164 @@ Siguiente paso: avisos reales del usuario.
 - Falta la prueba real: un mensaje sin abrir, una llamada perdida, y varios a la vez.
 
 Siguiente paso: prueba real del usuario.
+
+## openGym por encima de la música y app más ligera, y transferencias de archivos (aprobado, 2027-01-01)
+
+### Hechos
+- El aviso de openGym llega como temporizador. Hoy es del grupo "Resto": va delante de la música solo si el usuario no subió la música en Prioridades.
+- La píldora cerrada enseña icono y reloj. El ejercicio va en el título de la tarjeta, en una sola línea (`OpenGym.title`).
+- Texto durante el descanso: "Up next: ejercicio, serie · peso". Durante la serie, el título es el ejercicio.
+- Medido el 2027-01-01, pantalla encendida, cargando, sin música y con la app abierta detrás: 90 ms de procesador en 20 s (0,45 % de un núcleo) y 121-126 MB de memoria (PSS). Hay 200 imágenes que suman 17,6 MB.
+- El reloj de la cápsula despierta una vez por segundo y solo con la cápsula a la vista. Con la pantalla apagada la cápsula se retira.
+- Candidatos vistos en el código, sin medir por separado: repaso completo de los avisos cada 60 s con la pantalla encendida; lectura de todos los avisos cada segundo mientras hay una isla de medios; iconos de apps a 192 px guardados sin límite (`CapsuleIslands.apps`).
+
+### Supuestos
+- "Si no estoy en la app" pide verlo fuera de openGym. Dentro de openGym la píldora también seguirá: ocultarla obligaría a vigilar qué app está abierta, con gasto continuo y peor privacidad.
+
+### Diseño
+- Nuevo grupo "Entrenamiento" en Prioridades, tras llamadas y rutas, y por delante de mensajes y música. Un orden ya guardado lo recibe en ese sitio. Un mensaje nuevo sale 6 s delante y luego vuelve el ejercicio.
+- Píldora cerrada: ejercicio a la izquierda, reloj a la derecha; se corta si es largo.
+- Tarjeta: ejercicio, debajo serie y peso, reloj grande y barra del descanso, con los botones actuales.
+- Fin del descanso: la última serie anunciada ("Press · 80 kg × 8"); sin ella, "Siguiente serie". Se olvida al acabar el entrenamiento.
+- Si el texto no tiene la forma esperada se enseña entero, como ahora.
+- Ligereza: medir antes, cambiar solo lo que la medida señale y medir después con el mismo guion. Un cambio sin mejora medible se deshace.
+- Base visual: los estilos actuales de la app y los dibujos enseñados.
+
+### Tareas
+- [x] 142. Separar ejercicio, serie y peso de los textos de openGym, función pura. Pruebas: descanso, serie, pausa, coma en el nombre, otro idioma, texto inesperado
+- [x] 143. Grupo "Entrenamiento". Pruebas: delante de la música aunque se hubiera subido, orden guardado antes, mensaje 6 s delante, llamada primero
+- [x] 144. Píldora cerrada y tarjeta (142)
+- [x] 145. Fin del descanso con la serie que sigue (142). Pruebas: sin serie anterior, entrenamiento terminado
+- [~] 146. Guion de medida de un minuto: reposo, música, descanso de openGym y avisos seguidos; procesador por hilo y memoria, app cerrada
+- [~] 147. Aligerar: repaso de 60 s, lectura por segundo de los medios, tamaño y límite de los iconos, y soltar imágenes cuando Android pida memoria. Solo lo que 146 justifique
+- [~] 148. Suite, `assembleRelease`, instalación y medida de antes y después (142-147)
+- [ ] 149. Prueba real con un entrenamiento y música (usuario)
+
+### Criterios de aceptación
+- Con música y un entrenamiento, el ejercicio queda delante y la música en la burbuja o al deslizar.
+- Reposo: no más de 90 ms en 20 s. Descanso de openGym: no más de 200 ms en 20 s. Memoria con la app cerrada: menor que la medida de 146.
+- Ninguna función se quita ni cambia por ahorrar.
+
+### Riesgos
+- Las metas de consumo son propuestas: la de openGym no tiene medida previa. Si no se llega, se informa con el dato.
+- Quitar de más el repaso de 60 s dejaría islas colgadas; se conserva donde HyperOS dibuja la isla.
+- Si openGym cambia sus textos, la tarjeta vuelve a la línea única.
+
+### Exclusiones
+- Animaciones del ejercicio, progreso semanal, resumen final y ocultar la píldora dentro de openGym. Sin dependencias, permisos ni cambios de esquema.
+
+### Transferencias de archivos (añadidas y aprobadas por el usuario)
+- Hechos: Bluetooth (`com.android.bluetooth`) y Xiaomi Share (`com.miui.mishare.connectivity`) no tienen icono en el menú, así que no se pueden activar en la lista. Quick Share es `com.google.android.gms`. Canales leídos en el teléfono: `opp_notification_channel`, `mishare_files_notification` (y `_low_priority`), `nearby_sharing_file`, `nearby_sharing_alert`.
+- Diseño: se reconocen por app y canal, con un interruptor propio. Con progreso, círculo y barra; sin él, el texto del aviso. Al terminar, marca verde o aviso en rojo unos segundos. Aceptar o rechazar se hace en la ventana de Android, nunca desde la isla. Grupo "Transferencias", tras el entrenamiento y por delante de la música.
+- Si Xiaomi Share trae su propia isla, no se duplica.
+- [x] 150. Reconocer la transferencia, su sentido y su final, función pura. Pruebas: cada canal, otro canal de la misma app, sentido, éxito, fallo, petición entrante
+- [x] 151. Píldora, tarjeta sin botón de aceptar y grupo en Prioridades (150)
+- [x] 152. Interruptor. Pruebas: apagado no llega nada, las demás apps no cambian
+- [ ] 153. Prueba real por Bluetooth, Quick Share y Xiaomi Share (usuario)
+
+### Estado (2027-01-01)
+- 921 pruebas, 0 fallos; `assembleRelease` correcto e instalada.
+- 146/148: con la cápsula activa, app cerrada, pantalla encendida, USB y sin música: 90 ms en 45 s (40 ms por 20 s) y 79 MB de PSS. No hay medida anterior en las mismas condiciones (la de 90 ms/20 s y 121-126 MB era con la app abierta detrás). Falta medir un descanso de openGym. El `force-stop` usado para medir apagó la accesibilidad, y Xiaomi no deja reactivarla por adb. No volver a usar `force-stop`.
+- 147: único cambio, los iconos de apps guardados por la cápsula pasan de no tener límite a 12 (147 KB cada uno). Descartados tras leer el código: el repaso de 60 s no redibuja nada con la cápsula activa; la lectura por segundo de los medios solo corre con traductores propios; los iconos de la lista de apps ya tienen tope de 144 px. No se añadió la limpieza al pedir memoria Android.
+- Las transferencias solo reconocen el final y el sentido en español e inglés.
+
+Accesibilidad reactivada por el usuario y comprobada. Siguiente paso: pruebas reales 149 y 153.
+
+## Bluetooth sin música y hotspot en la isla (aprobado, 2027-01-01)
+
+### Hechos
+- Las transferencias por Bluetooth ya están programadas (150-152), sin probar con un envío real.
+- `BluetoothIslandController` saca una isla con la batería al conectar audífonos o reloj, si su interruptor está activo.
+- El hotspot solo tiene hoy un aviso breve de encendido o apagado, apagado de fábrica (`SystemToggle.HOTSPOT`), que usa la difusión `WIFI_AP_STATE_CHANGED`.
+- El teléfono tiene un canal de Android para el hotspot (`android` / `HOTSPOT_NOTIFICATION`). No se ha visto su aviso: falta saber si dice cuántos equipos hay.
+- La lista de equipos conectados pide un permiso de sistema que una app normal no puede tener. El aviso es la única vía encontrada sin Shizuku, que no está instalado.
+- El tráfico se puede pedir con `TrafficStats`, por interfaz (`softap0`, `ap0`) o total de datos móviles. Falta comprobar cuál responde en este teléfono.
+
+### Diseño
+- Bluetooth: conectar audífonos ya no saca isla; al sonar algo sale la de música. El reloj sigue igual con su interruptor. El panel sigue mostrando la batería de ambos.
+- Hotspot, píldora cerrada: a la izquierda descarga y carga; a la derecha, icono y número de equipos. Tarjeta: los mismos datos en grande y total de la sesión. Al tocar se abren los ajustes del hotspot.
+- Descarga es lo que reciben los equipos conectados; carga, lo que envían.
+- Ajuste "Hotspot": interruptor y elección entre kbps y Mbps.
+- Grupo propio "Hotspot" en Prioridades, detrás de la música; se puede mover.
+- La velocidad se lee cada 2 s solo con la pantalla encendida, el hotspot activo y el dato a la vista. No se publica un aviso por lectura: la cápsula la lee directamente.
+- Solo en la cápsula propia.
+- Sin número fiable de equipos, se enseña el icono sin número. Nunca un cero inventado.
+
+### Tareas
+- [x] 154. Comprobar con el hotspot encendido y un equipo conectado: texto del aviso, interfaz y si `TrafficStats` responde a la app. Decide 156 y 157
+- [x] 155. Audífonos sin isla de conexión. Pruebas: audio no, reloj sí, panel con ambos
+- [x] 156. Velocidad: cálculo, unidades y sentido. Pruebas: kbps, Mbps, primera lectura, contador que vuelve a cero, dato no disponible (154)
+- [x] 157. Número de equipos desde el aviso. Pruebas: ninguno, uno, varios, texto sin número (154)
+- [x] 158. Píldora, tarjeta, grupo y ajuste (156, 157). Pruebas: orden guardado antes, interruptor apagado, unidad guardada
+- [x] 159. Suite, `assembleRelease`, instalación y medida de consumo con el hotspot activo (155-158)
+- [ ] 160. Prueba real con audífonos y hotspot (usuario)
+
+### Criterios de aceptación
+- Conectar audífonos no saca isla; la música sí.
+- La píldora del hotspot aparece al encenderlo y se va al apagarlo.
+- Con el hotspot apagado, la pantalla apagada o el dato oculto, no hay lecturas.
+
+### Riesgos
+- Si `TrafficStats` no da la interfaz del hotspot, el total móvil incluye lo que gasta el propio teléfono. Se avisaría al usuario y decidiría.
+- Si el aviso no dice cuántos equipos hay, el número no sería posible sin Shizuku.
+- Conviene medir antes la cápsula sin el hotspot (146): hoy está apagada.
+
+### Exclusiones
+- Encender o apagar el hotspot, nombres de los equipos y límites de datos. Sin dependencias, permisos ni cambios de esquema.
+
+### Estado (2027-01-01)
+- Comprobado en el teléfono: el aviso dice "1 dispositivo conectado…", la interfaz es `ap0` y `TrafficStats` responde a la app. Con tráfico de prueba desde el PC la píldora marca la velocidad.
+- 927 pruebas, 0 fallos; instalada; accesibilidad intacta; 0 cierres.
+- Consumo con el hotspot en la píldora: unos 130 ms cada 15 s (0,9 % de un núcleo), frente a unos 30 ms sin él. Buscar la interfaz una sola vez no cambió la medida de forma apreciable.
+- Sin comprobar: tarjeta abierta, ajuste de unidad, dos o más equipos, apagar el hotspot y audífonos.
+
+Siguiente paso: prueba real 160 (usuario), junto con 149 y 153.
+
+## Píldora que se contrae a los 5 segundos (pendiente de aprobación, 2027-01-01)
+
+### Hechos
+- La cápsula ya tiene dos anchos: el normal (`width`, 36 % de fábrica) y el de avisos con texto (`wideWidth` o normal + 14, hasta 52 %). Hoy un aviso con texto queda ancho todo el tiempo (`CapsuleIsland.isWide`).
+- `CapsuleWindow` usa el mismo cálculo para la franja que recibe los toques: tiene que contraerse a la vez.
+- Un aviso nuevo sale delante 6 s (`CapsulePolicy.ARRIVAL_MS`) y luego vuelve a su sitio.
+- `CapsuleIsland.since` marca cuándo llegó lo nuevo. Los avisos que solo avanzan (reloj, progreso) y el hotspot no lo cambian.
+- Hoy el número de mensajes es el de un chat (`EXTRA_UNREAD`), no el de la app.
+- El pago abre su tarjeta 5 s y queda cerrado otros 3 s. `PaymentNotice.approved` distingue aprobado de lo demás, pero lo demás no siempre es un fallo.
+- La personalización por lados (`SidesStyle`) ya decide por su cuenta si hace falta el ancho grande.
+
+### Diseño
+- Ancha 5 s desde que llega algo nuevo; luego, ancho normal y contenido corto. El turno delante baja de 6 a 5 s para que coincidan.
+- Redes: icono de la app y suma de mensajes de todos sus chats visibles en la cápsula. Sin conteo fiable, cada chat cuenta 1.
+- Pagos: primero su tarjeta, como hoy; al cerrarse, icono y ✓. X solo si el texto dice que se rechazó o falló. En otro caso, solo el icono.
+- Hotspot: velocidades sin unidad, icono y número. Se ensancha de nuevo cuando cambia el número de equipos, sin pasar por delante de lo que haya.
+- Archivos: icono de la app y porcentaje; al acabar, ✓ o X. Sin porcentaje, la flecha.
+- Otros avisos: solo el icono.
+- No se contraen: llamadas, rutas y viajes, y entrenamiento.
+- Un cambio de velocidad, progreso o reloj no ensancha. Volver a ella deslizando tampoco.
+- Un lado que el usuario personalizó se respeta, aunque obligue al ancho grande.
+- La tarjeta abierta, la burbuja, la música y el clima no cambian.
+- Ajuste "Contraer a los 5 segundos" junto al ancho, activado. Apagado, todo queda como hoy.
+- Base visual: estilos actuales de la app y el dibujo enseñado.
+
+### Tareas
+- [ ] 161. Regla de cuándo está contraída, función pura. Pruebas: antes y después de 5 s, excepciones, lado personalizado, ajuste apagado, avance sin novedad, hotspot con otro número de equipos
+- [ ] 162. Total por app. Pruebas: un chat, varios, otra app, sin conteo
+- [ ] 163. Pago rechazado. Pruebas: aprobado, rechazado y neutro, en español e inglés
+- [ ] 164. Contenido corto de cada tipo y animación; la franja de toque sigue al ancho (161-163)
+- [ ] 165. Ajuste. Pruebas: se guarda, un estilo guardado antes lo recibe activado, los temas lo conservan
+- [ ] 166. Suite, `assembleRelease`, instalación, capturas de la franja superior y medida de consumo (161-165)
+- [ ] 167. Prueba real: mensaje, pago, hotspot y archivo (usuario)
+
+### Criterios de aceptación
+- A los 5 s todo lo que no es excepción mide el ancho normal y nada queda cortado.
+- Fuera de la píldora contraída los toques llegan a la app de debajo.
+- Un solo despertar por aviso para contraer, sin repetición. Consumo en reposo igual que antes (unos 40 ms cada 20 s).
+
+### Riesgos
+- En kbps, una velocidad de 5 cifras no cabe contraída: se abrevia, por ejemplo "12k".
+- Los cambios anteriores (142-160) siguen sin commit y sin prueba real. Si algo falla, será más difícil saber qué cambio lo causó.
+- El ancho de HyperIsland no se ha medido: se usa el ancho normal del usuario.
+
+### Exclusiones
+- Cambiar la tarjeta abierta, elegir los segundos y contraer la música o el clima. Sin dependencias, permisos ni cambios de esquema.
+
+Siguiente paso: aprobación del usuario.

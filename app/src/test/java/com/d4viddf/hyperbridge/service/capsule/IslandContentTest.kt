@@ -97,4 +97,13 @@ class IslandContentTest {
         assertEquals("Favorite", chat.named("app", mark = "Favorite").mark)
         assertEquals(null, chat.named("app").mark)
     }
+
+    @Test
+    fun aWorkoutSplitsTheExerciseFromItsSet() {
+        val empty = IslandContent(null, null, null, null, null, null, null, "Press · Serie 2 · 80 kg × 8", null, null, emptyList(), null, 0)
+        val running = empty.workout()
+        assertEquals(listOf("Press", "Press", "Serie 2 · 80 kg × 8"), listOf(running.leftText, running.title, running.detail))
+        assertEquals("the clock of a paused rest stays", "1:05 · Serie 2 · 80 kg × 8", empty.copy(detail = "1:05").workout().detail)
+        assertNull(empty.copy(title = "Plancha").workout().detail)
+    }
 }

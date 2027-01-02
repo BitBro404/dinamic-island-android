@@ -27,6 +27,8 @@ import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -121,6 +123,10 @@ fun GlobalSettingsScreen(
             Spacer(Modifier.height(16.dp))
             ReminderCard()
             Spacer(Modifier.height(16.dp))
+            TransfersCard()
+            Spacer(Modifier.height(16.dp))
+            HotspotCard()
+            Spacer(Modifier.height(16.dp))
 
             // Group 2: Permanent Island, Smart Actions and discount keywords
             ListOptionCard(
@@ -170,6 +176,56 @@ fun GlobalSettingsScreen(
                 onClick = onInlineReplyClick
             )
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun TransfersCard() {
+    val context = LocalContext.current
+    val preferences = remember { AppPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val isOn by preferences.showTransfersFlow.collectAsState(initial = true)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(24.dp)
+    ) {
+        SettingsSwitchItem(
+            icon = Icons.Outlined.Share,
+            title = stringResource(R.string.notice_level_transfer),
+            subtitle = stringResource(R.string.transfers_desc),
+            checked = isOn,
+            onCheckedChange = { scope.launch { preferences.setShowTransfers(it) } }
+        )
+    }
+}
+
+@Composable
+private fun HotspotCard() {
+    val context = LocalContext.current
+    val preferences = remember { AppPreferences(context) }
+    val scope = rememberCoroutineScope()
+    val isOn by preferences.hotspotIslandFlow.collectAsState(initial = true)
+    val isMbps by preferences.hotspotMbpsFlow.collectAsState(initial = true)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(24.dp)
+    ) {
+        SettingsSwitchItem(
+            icon = Icons.Outlined.WifiTethering,
+            title = stringResource(R.string.system_toggle_hotspot),
+            subtitle = stringResource(R.string.hotspot_desc),
+            checked = isOn,
+            onCheckedChange = { scope.launch { preferences.setHotspotIsland(it) } }
+        )
+        if (isOn) Row(Modifier.padding(start = 76.dp, end = 20.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("kbps" to false, "Mbps" to true).forEach { (unit, option) ->
+                FilterChip(
+                    selected = option == isMbps,
+                    onClick = { scope.launch { preferences.setHotspotMbps(option) } },
+                    label = { Text(unit) }
+                )
+            }
         }
     }
 }

@@ -20,8 +20,7 @@ class BluetoothAnnouncementsTest {
         val announcements = BluetoothAnnouncements()
         assertTrue(announcements.shouldAnnounce("watch", BluetoothKind.WEARABLE, 0))
         assertFalse(announcements.shouldAnnounce("watch", BluetoothKind.WEARABLE, 60_000))
-        assertTrue(announcements.shouldAnnounce("buds", BluetoothKind.AUDIO, 60_000))
-        assertTrue(announcements.shouldAnnounce("buds", BluetoothKind.AUDIO, 100_000))
+        assertFalse("the music has an island of its own", announcements.shouldAnnounce("buds", BluetoothKind.AUDIO, 60_000))
         assertTrue(announcements.shouldAnnounce("watch", BluetoothKind.WEARABLE, 1_800_001))
     }
 

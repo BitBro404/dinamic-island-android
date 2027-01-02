@@ -350,6 +350,22 @@ class AppPreferences internal constructor(
 
     suspend fun setHideSocialAds(hide: Boolean) = save(SettingsKeys.HIDE_SOCIAL_ADS, hide.toString())
 
+    /** Files over Bluetooth, Quick Share or Xiaomi Share. */
+    val showTransfersFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SHOW_TRANSFERS).map { it.toBoolean(true) }
+
+    suspend fun setShowTransfers(show: Boolean) = save(SettingsKeys.SHOW_TRANSFERS, show.toString())
+
+    fun showsTransfersSync(): Boolean = memoryCache[SettingsKeys.SHOW_TRANSFERS].toBoolean(true)
+
+    val hotspotIslandFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.HOTSPOT_ISLAND).map { it.toBoolean(true) }.distinctUntilChanged()
+
+    suspend fun setHotspotIsland(show: Boolean) = save(SettingsKeys.HOTSPOT_ISLAND, show.toString())
+
+    /** Off is kbps. */
+    val hotspotMbpsFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.HOTSPOT_MBPS).map { it.toBoolean(true) }
+
+    suspend fun setHotspotMbps(isMbps: Boolean) = save(SettingsKeys.HOTSPOT_MBPS, isMbps.toString())
+
     /** How often the island reminds of what is pending; 0 is off. */
     val reminderMinutesFlow: Flow<Int> = dao.getSettingFlow(SettingsKeys.REMINDER_MINUTES).map(ReminderPolicy::minutes).distinctUntilChanged()
 

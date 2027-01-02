@@ -122,6 +122,7 @@ internal fun islandCardHeight(island: CapsuleIsland, notices: NoticeStyle, width
             maxOf(picture, texts.toDp() + 2.dp)
         }
     }
+    if (island.event == CapsuleEvent.HOTSPOT) return HOTSPOT_CARD_HEIGHT
     return cardHeight(body, content.progress != null && island.event != CapsuleEvent.CHARGING, island.actions.isNotEmpty())
 }
 
@@ -139,6 +140,7 @@ internal fun IslandRest(island: CapsuleIsland, height: Dp) {
         text = content.detail ?: content.rightText ?: content.leftText, title = content.cardTitle(), clock = content.clock, progress = content.progress, accent = accent
     ) { isLeft, side ->
         if (island.event == CapsuleEvent.CHARGING) ChargingSide(island, isLeft, side, height)
+        else if (island.event == CapsuleEvent.HOTSPOT) HotspotSide(island, isLeft, side, height)
         else if (island.showsEvent(style)) EventSide(island, isLeft, side, height) else NoticeSide(island, isLeft, side, height)
     }
     Sides(rest, height)
@@ -228,17 +230,16 @@ internal fun IslandCard(island: CapsuleIsland, modifier: Modifier, onCollapse: (
     val style = LocalCapsuleStyle.current
     val notices = style.notices
     val accent = island.readableAccent()
-    Column(
-        modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
-            .clickable(enabled = island.notification.contentIntent != null) {
-                onCollapse()
-                openIsland(context, island, onOpened)
-            }
-            .padding(start = CARD_SIDE, end = CARD_SIDE, top = CARD_TOP, bottom = CARD_BOTTOM),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
+    val frame = modifier
+        .fillMaxWidth()
+        .fillMaxHeight()
+        .clickable(enabled = island.notification.contentIntent != null) {
+            onCollapse()
+            openIsland(context, island, onOpened)
+        }
+        .padding(start = CARD_SIDE, end = CARD_SIDE, top = CARD_TOP, bottom = CARD_BOTTOM)
+    if (island.event == CapsuleEvent.HOTSPOT) return HotspotCard(island, frame)
+    Column(frame, verticalArrangement = Arrangement.SpaceBetween) {
         Row(
             Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(CARD_GAP), verticalAlignment = Alignment.CenterVertically

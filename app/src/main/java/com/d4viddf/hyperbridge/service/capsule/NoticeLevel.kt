@@ -2,6 +2,7 @@ package com.d4viddf.hyperbridge.service.capsule
 
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.models.NotificationType
+import com.d4viddf.hyperbridge.service.gym.OpenGym
 
 /**
  * Who gets the focus of the capsule, in the usual order, which the user can change: the first one goes before the rest,
@@ -11,11 +12,16 @@ enum class NoticeLevel(val labelRes: Int) {
     CALL(R.string.capsule_tint_call),
     /** A route, a ride or an order on its way. */
     TRAVEL(R.string.notice_level_travel),
+    /** The exercise of openGym and its rests. */
+    WORKOUT(R.string.notice_level_workout),
+    /** A file on its way, see [com.d4viddf.hyperbridge.service.transfer.FileTransfer]. */
+    TRANSFER(R.string.notice_level_transfer),
     WORK(R.string.notice_level_work),
     SOCIAL(R.string.notice_level_social),
     GOOGLE(R.string.notice_level_google),
     SYSTEM(R.string.notice_level_system),
     MUSIC(R.string.capsule_tint_music),
+    HOTSPOT(R.string.system_toggle_hotspot),
     CHARGING(R.string.capsule_tint_charging),
     /** There for as long as something is on, such as USB debugging. */
     BACKGROUND(R.string.notice_level_permanent);
@@ -44,6 +50,7 @@ enum class NoticeLevel(val labelRes: Int) {
         fun of(type: String?, packageName: String?, isPermanent: Boolean = false, chosen: Map<String, NoticeLevel> = emptyMap()): NoticeLevel = when {
             type == NotificationType.CALL.name -> CALL
             type == NotificationType.NAVIGATION.name -> TRAVEL
+            type == NotificationType.TIMER.name && packageName != null && OpenGym.isOpenGym(packageName) -> WORKOUT
             isPermanent -> BACKGROUND
             packageName == null -> SYSTEM
             packageName in chosen -> chosen.getValue(packageName)
@@ -68,11 +75,16 @@ enum class NoticeLevel(val labelRes: Int) {
 
         fun encodeOrder(order: List<NoticeLevel>): String = order.joinToString(",") { it.name }
 
-        /** One that is missing goes after the one that is before it in the usual order. */
+        /**
+         * One that is missing goes after the one that is before it in the usual order. A workout and a transfer also go
+         * before the music, even for those who had raised it before these two existed.
+         */
         fun decodeOrder(saved: String?): List<NoticeLevel> {
             val kept = saved.orEmpty().split(',').mapNotNull { name -> movable.find { it.name == name } }.distinct()
             return listOf(CALL) + movable.filter { it !in kept }.fold(kept) { order, missing ->
-                val at = order.indexOf(movable.takeWhile { it != missing }.lastOrNull { it in order }) + 1
+                val after = order.indexOf(movable.takeWhile { it != missing }.lastOrNull { it in order }) + 1
+                val music = order.indexOf(MUSIC)
+                val at = if ((missing == WORKOUT || missing == TRANSFER) && music in 0 until after) music else after
                 order.take(at) + missing + order.drop(at)
             }
         }

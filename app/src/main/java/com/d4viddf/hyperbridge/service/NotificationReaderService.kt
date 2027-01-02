@@ -100,6 +100,9 @@ import com.d4viddf.hyperbridge.service.updater.SystemUpdaterClassifier
 import com.d4viddf.hyperbridge.service.vpn.VpnIslandController
 import com.d4viddf.hyperbridge.service.battery.LowBatteryIslandController
 import com.d4viddf.hyperbridge.service.gym.OpenGym
+import com.d4viddf.hyperbridge.service.hotspot.Hotspot
+import com.d4viddf.hyperbridge.service.hotspot.HotspotIsland
+import com.d4viddf.hyperbridge.service.transfer.FileTransfer
 import com.d4viddf.hyperbridge.service.pclink.PcLinkIslandController
 import com.d4viddf.hyperbridge.service.weather.RainIslandController
 import com.d4viddf.hyperbridge.service.bluetooth.BluetoothIslandController
@@ -146,6 +149,7 @@ class NotificationReaderService : NotificationListenerService() {
     }
 
     private val TAG = "HyperBridgeDebug"
+    private val TRANSFER_END_SECONDS = 6
     private val EXTRA_ORIGINAL_KEY = CapsuleIslands.EXTRA_SOURCE_KEY
     private val REST_OVER_BUSINESS = "hyperbridge_rest_over"
 
@@ -225,6 +229,9 @@ class NotificationReaderService : NotificationListenerService() {
     private val widgetUpdateDebouncer = ConcurrentHashMap<Int, Long>()
     private val dismissedWidgetIds = ConcurrentHashMap.newKeySet<Int>()
     private val activeWidgets = ConcurrentHashMap.newKeySet<Int>()
+    private val hotspotIsland by lazy { HotspotIsland(this) }
+    /** The last set openGym told, for when its rest ends. */
+    @Volatile private var gymSet: String? = null
     private val appLabelCache = ConcurrentHashMap<String, String>()
     private val notificationLifecycleMutex = Mutex()
 
@@ -502,6 +509,8 @@ class NotificationReaderService : NotificationListenerService() {
             restOverIslandActive = active
             updatePermanentIsland()
         }
+        serviceScope.launch { preferences.hotspotIslandFlow.collectLatest { hotspotIsland.setEnabled(it) } }
+        serviceScope.launch { preferences.hotspotMbpsFlow.collectLatest { HotspotIsland.isMbps = it } }
         pendingReminder = PendingReminder(
             this, serviceScope, preferences.reminderMinutesFlow,
             pending = { activeNotificationsOrNull().orEmpty().mapNotNull(::pendingNotice) },
@@ -753,6 +762,8 @@ class NotificationReaderService : NotificationListenerService() {
             if (::vpnIslandController.isInitialized) vpnIslandController.onSourceNotificationRemoved(it)
             if (::debuggingIslandController.isInitialized) debuggingIslandController.onSourceNotificationRemoved(it)
             if (::pcLinkIslandController.isInitialized) pcLinkIslandController.onSourceNotificationRemoved(it)
+            if (Hotspot.isHotspot(it.packageName, it.notification.channelId)) hotspotIsland.update(null)
+            if (OpenGym.isWorkout(it.packageName, it.notification.channelId)) gymSet = null
             if (forgetNativeIsland(it.key)) {
                 updatePermanentIsland()
             }
@@ -1519,12 +1530,14 @@ class NotificationReaderService : NotificationListenerService() {
             if (::vpnIslandController.isInitialized) vpnIslandController.onSourceNotificationPosted(it)
             if (::debuggingIslandController.isInitialized) debuggingIslandController.onSourceNotificationPosted(it)
             if (::pcLinkIslandController.isInitialized) pcLinkIslandController.onSourceNotificationPosted(it)
+            if (Hotspot.isHotspot(it.packageName, it.notification.channelId)) hotspotIsland.update(resolveText(it.notification.extras))
+            if (OpenGym.isWorkout(it.packageName, it.notification.channelId)) rememberGymSet(it.notification.extras)
             // HyperOS keeps an island added with the screen off hidden; openGym's own alert covers that case.
             if (OpenGym.isRestOver(it.packageName, it.notification.channelId) && ::restOverIsland.isInitialized &&
                 isAppAllowed(it.packageName) && getSystemService(PowerManager::class.java)?.isInteractive == true
             ) {
                 val title = it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-                restOverIsland.show("🏋️", title, getString(R.string.gym_rest_over), null)
+                restOverIsland.show("🏋️", title, gymSet ?: getString(R.string.gym_rest_over), null)
             }
             if (::pendingReminder.isInitialized) pendingReminder.onPosted { pendingNotice(it) != null }
             if (::paymentIslandController.isInitialized && paymentIslandController.onSourceNotificationPosted(it)) return
@@ -1544,9 +1557,35 @@ class NotificationReaderService : NotificationListenerService() {
         }
     }
 
+    private fun rememberGymSet(extras: Bundle) {
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val isRest = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN) || !extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
+        if (text.isNotBlank()) gymSet = OpenGym.title(title, text, isRest)
+    }
+
+    /** Null when it is not a file on its way. */
+    private fun transferState(sbn: StatusBarNotification): FileTransfer.State? {
+        if (!FileTransfer.isTransfer(sbn.packageName, sbn.notification.channelId)) return null
+        val extras = sbn.notification.extras
+        val max = extras.getInt(Notification.EXTRA_PROGRESS_MAX)
+        val isMoving = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) || max > 0 && extras.getInt(Notification.EXTRA_PROGRESS) < max
+        return FileTransfer.state(transferText(sbn), isMoving)
+    }
+
+    private fun transferText(sbn: StatusBarNotification): String = "${resolveTitle(sbn)}\n${resolveText(sbn.notification.extras)}"
+
+    /** The [CapsuleIcon] that tells what it is about. */
+    private fun islandMark(sbn: StatusBarNotification): String? =
+        if (FileTransfer.isTransfer(sbn.packageName, sbn.notification.channelId)) FileTransfer.icon(transferText(sbn))
+        else SocialAds.kind(sbn.packageName, sbn.notification.channelId)?.icon
+
     private fun enqueueSourceNotification(sbn: StatusBarNotification, recovery: Boolean = false) {
         if (shouldIgnore(sbn.packageName)) return
-        if (!isAppAllowed(sbn.packageName)) {
+        // Most apps that send files are not in the library, so they have a switch of their own.
+        val isTransfer = FileTransfer.isTransfer(sbn.packageName, sbn.notification.channelId)
+        // One that brings its own island already has it on the screen.
+        if (if (isTransfer) !preferences.showsTransfersSync() || nativeIslandYield(sbn) != null else !isAppAllowed(sbn.packageName)) {
             // Running tasks repeat theirs all the time and would push everything else out of the log.
             if (!sbn.isOngoing) DiagnosticsStore.record("APP", "ignored", sbn.packageName, "app-not-enabled")
             return
@@ -1947,7 +1986,8 @@ class NotificationReaderService : NotificationListenerService() {
             val hasDirectMessagingStyle = NotificationTemplates.isMessagingStyle(
                 extras.getString(Notification.EXTRA_TEMPLATE)
             )
-            val enabledTypeName = if (matchedCustomTranslator != null) {
+            val transfer = transferState(sbn)
+            val enabledTypeName = if (matchedCustomTranslator != null || transfer != null) {
                 detectedType.name
             } else {
                 NotificationTypeEnablementPolicy.resolveEnabledType(
@@ -2191,7 +2231,8 @@ class NotificationReaderService : NotificationListenerService() {
             val isSummary = (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
 
             // --- LAYERED ENGINE LOGIC ---
-            val useLiveUpdates = if (matchedCustomTranslator != null) {
+            // A Live Update would carry the button that accepts the file.
+            val useLiveUpdates = transfer == null && if (matchedCustomTranslator != null) {
                 val effectiveEngineMode = if (matchedCustomTranslator.engineMode != EngineMode.INHERIT) {
                     matchedCustomTranslator.engineMode
                 } else {
@@ -2258,7 +2299,7 @@ class NotificationReaderService : NotificationListenerService() {
                 builder.extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
                 builder.extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, NoticeLevel.isPermanent(type, sbn.isOngoing))
                 builder.extras.putInt(CapsuleIslands.EXTRA_UNREAD, NotificationContentResolver.unread(extractMessageContent(sbn.notification)))
-                builder.extras.putString(CapsuleIslands.EXTRA_MARK, SocialAds.kind(sbn.packageName, sbn.notification.channelId)?.icon)
+                builder.extras.putString(CapsuleIslands.EXTRA_MARK, islandMark(sbn))
                 bridgeVisibility?.let { builder.setVisibility(it) }
 
                 val actualProgress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
@@ -2466,7 +2507,7 @@ class NotificationReaderService : NotificationListenerService() {
                 }
                 NotificationType.TIMER -> timerTranslator.translate(sbn, picKey, finalConfig, activeTheme, isUpdate)
                 NotificationType.PROGRESS -> progressTranslator.translate(sbn, effectiveTitle, picKey, finalConfig, activeTheme, isUpdate)
-                NotificationType.DOWNLOAD -> downloadTranslator.translate(sbn, effectiveTitle, picKey, finalConfig, activeTheme, isUpdate)
+                NotificationType.DOWNLOAD -> downloadTranslator.translate(sbn, effectiveTitle, picKey, finalConfig, activeTheme, isUpdate, transfer)
                 NotificationType.MEDIA -> mediaTranslator.translate(sbn, picKey, finalConfig)
                 NotificationType.SCREEN_RECORDING -> screenRecordingTranslator.translate(
                     requireNotNull(screenRecordingSession),
@@ -2601,13 +2642,14 @@ class NotificationReaderService : NotificationListenerService() {
                 originalKey = effectiveKey,
                 bridgeId = bridgeIdToUse,
                 generation = processingGeneration,
-                config = finalConfig,
+                // Removing its notice would take away the request, or the way to open the file.
+                config = if (transfer != null) finalConfig.copy(removeOriginalNotification = false, timeout = TRANSFER_END_SECONDS) else finalConfig,
                 type = type,
                 isLiveUpdate = false,
                 sbn = sbn,
                 title = effectiveTitle,
                 text = effectiveText,
-                forceLifecycleTimeout = isSavedScreenRecording
+                forceLifecycleTimeout = isSavedScreenRecording || transfer == FileTransfer.State.DONE || transfer == FileTransfer.State.FAILED
             )
             monitorMediaProgress(effectiveKey, sbn)
             if (type == NotificationType.TIMER) refreshTimerProgress(effectiveKey, sbn)
@@ -2861,6 +2903,7 @@ class NotificationReaderService : NotificationListenerService() {
 
         return when {
             isScreenRecording -> NotificationType.SCREEN_RECORDING
+            FileTransfer.isTransfer(sbn.packageName, n.channelId) -> NotificationType.DOWNLOAD
             isCall -> NotificationType.CALL
             isNav -> NotificationType.NAVIGATION
             isTimer -> NotificationType.TIMER
@@ -2980,7 +3023,7 @@ class NotificationReaderService : NotificationListenerService() {
         extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
         extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, NoticeLevel.isPermanent(type, sbn.isOngoing))
         extras.putInt(CapsuleIslands.EXTRA_UNREAD, NotificationContentResolver.unread(extractMessageContent(sbn.notification)))
-        extras.putString(CapsuleIslands.EXTRA_MARK, SocialAds.kind(sbn.packageName, sbn.notification.channelId)?.icon)
+        extras.putString(CapsuleIslands.EXTRA_MARK, islandMark(sbn))
         builder.addExtras(extras)
         builder.addExtras(data.resources)
         lockscreenVisibility?.let { builder.setVisibility(it) }
@@ -3237,6 +3280,9 @@ class NotificationReaderService : NotificationListenerService() {
             try {
                 val currentNotifications = activeNotifications ?: return@launch
                 val systemNotificationKeys = currentNotifications.map { it.key }.toSet()
+                hotspotIsland.update(
+                    currentNotifications.find { Hotspot.isHotspot(it.packageName, it.notification.channelId) }?.let { resolveText(it.notification.extras) }
+                )
 
                 var nativeChanged = false
                 for (sbn in currentNotifications) {
@@ -3386,6 +3432,7 @@ class NotificationReaderService : NotificationListenerService() {
         if (::pcLinkIslandController.isInitialized) pcLinkIslandController.stop()
         if (::restOverIsland.isInitialized) restOverIsland.hide()
         if (::pendingReminder.isInitialized) pendingReminder.stop()
+        hotspotIsland.update(null)
         if (::debuggingIslandController.isInitialized) debuggingIslandController.stop()
         if (::privacyIndicatorIslandController.isInitialized) privacyIndicatorIslandController.stop()
         if (::systemToggleIslandController.isInitialized) systemToggleIslandController.stop()

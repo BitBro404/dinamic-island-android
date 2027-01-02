@@ -175,4 +175,16 @@ class CapsulePolicyTest {
         assertEquals("one that arrives later has its own", island(2), frontAt(30, chat, chosen = music, chosenAt = 5).first())
         assertEquals(music, frontAt(9_000, chat, chosen = music, chosenAt = 5).first())
     }
+
+    @Test
+    fun aWorkoutStaysBeforeTheMusicAndAMessageOnlyPassesBy() {
+        val workout = Island(1, since = 0, NoticeLevel.WORKOUT)
+        val message = Island(2, since = 100_000, NoticeLevel.SOCIAL)
+        val musicRaised = NoticeLevel.decodeOrder("MUSIC,TRAVEL,WORK,SOCIAL,GOOGLE,SYSTEM,CHARGING,BACKGROUND")
+        fun front(islands: List<Island>, now: Long) =
+            CapsulePolicy.lead(islands, musicSince = 50_000, hasWeather = true, chosen = null, chosenAt = 0, levels = musicRaised, now = now).first().id
+        assertEquals(1, front(listOf(workout), 60_000))
+        assertEquals(2, front(listOf(workout, message), 101_000))
+        assertEquals(1, front(listOf(workout, message), 107_000))
+    }
 }

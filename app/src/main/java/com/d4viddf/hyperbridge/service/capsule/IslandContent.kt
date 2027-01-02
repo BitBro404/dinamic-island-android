@@ -56,6 +56,13 @@ data class IslandContent(
             count = if (unread > 1) "· $unread" else null, mark = mark
         )
 
+    /** The title brings the exercise and its set, see [com.d4viddf.hyperbridge.service.gym.OpenGym.title]. */
+    fun workout(): IslandContent {
+        val exercise = title?.substringBefore(" · ")
+        val set = title?.substringAfter(" · ", "")?.ifEmpty { null }
+        return copy(leftText = exercise, title = exercise, detail = listOfNotNull(detail, set).joinToString(" · ").ifEmpty { null })
+    }
+
     /** The percentage is drawn in the circle, so the text only has the rest, if the user wants it. */
     fun charging(): IslandContent = copy(detail = detail?.substringAfter(" · ", "")?.ifEmpty { null })
 

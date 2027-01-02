@@ -12,6 +12,8 @@ import androidx.core.graphics.drawable.toBitmap
 import com.d4viddf.hyperbridge.models.NotificationType
 import com.d4viddf.hyperbridge.service.PermanentIslandManager
 import com.d4viddf.hyperbridge.service.charging.ChargingIslandController
+import com.d4viddf.hyperbridge.service.gym.OpenGym
+import com.d4viddf.hyperbridge.service.hotspot.HotspotIsland
 import com.d4viddf.hyperbridge.service.payment.PaymentIslandController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +60,7 @@ object CapsuleIslands {
     /** The key of the notification behind them, which carries the package of its app. */
     const val EXTRA_SOURCE_KEY = "hyper_original_key"
     private const val ICON_PX = 192
+    private const val MAX_APPS = 12
     private const val LARGE_ICON = "large"
     private const val SMALL_ICON = "small"
     private val mutableState = MutableStateFlow(State())
@@ -70,7 +73,10 @@ object CapsuleIslands {
     /** Whether the capsule is there to draw them. */
     val active: StateFlow<Boolean> = mutableActive
     private val isActive get() = mutableActive.value
-    private val apps = HashMap<String, CapsuleApp>()
+    /** Each icon takes 147 KB, so only the apps seen last stay. */
+    private val apps = object : LinkedHashMap<String, CapsuleApp>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, CapsuleApp>) = size > MAX_APPS
+    }
 
     /** @return true when the capsule shows it, so HyperOS must not get it. */
     @Synchronized
@@ -102,8 +108,9 @@ object CapsuleIslands {
             notification to island?.let { read(context, id, notification, it, withPictures = true) }
         }
         publish()
-        // Charging only stays on the capsule. Its controller decides when HyperOS gets it.
-        return all.filter { (id, it) -> it.second != null && (active || id != ChargingIslandController.NOTIFICATION_ID) }.mapValues { it.value.first }
+        // Charging only stays on the capsule. Its controller decides when HyperOS gets it. The hotspot already has one there.
+        val stays = setOf(ChargingIslandController.NOTIFICATION_ID, HotspotIsland.NOTIFICATION_ID)
+        return all.filter { (id, it) -> it.second != null && (active || id !in stays) }.mapValues { it.value.first }
     }
 
     @Synchronized
@@ -128,8 +135,20 @@ object CapsuleIslands {
         val source = packageOf(extras.getString(EXTRA_SOURCE_KEY))
         val app = if (withPictures) source?.let { app(context, it) } else null
         val isCharging = id == ChargingIslandController.NOTIFICATION_ID
+        val mark = extras.getString(EXTRA_MARK)
+        // Only transfers mark their downloads.
+        val isTransfer = type == NotificationType.DOWNLOAD.name && mark != null
+        val isWorkout = type == NotificationType.TIMER.name && source != null && OpenGym.isOpenGym(source)
         val isNotice = type == NotificationType.MESSAGE.name || type == NotificationType.STANDARD.name
-        val content = (focus ?: standard(notification) ?: return null).let { if (isNotice && app?.icon != null) it.named(APP_ICON, extras.getInt(EXTRA_UNREAD), extras.getString(EXTRA_MARK)) else if (isCharging) it.charging() else it }
+        val content = (focus ?: standard(notification) ?: return null).let {
+            when {
+                isNotice && app?.icon != null -> it.named(APP_ICON, extras.getInt(EXTRA_UNREAD), mark)
+                isCharging -> it.charging()
+                isWorkout -> it.workout()
+                isTransfer -> it.copy(mark = mark)
+                else -> it
+            }
+        }
         val focusPictures = extras.getBundle("miui.focus.pics")
         val focusActions = extras.getBundle("miui.focus.actions")
         fun picture(key: String): Icon? = when {
@@ -161,7 +180,8 @@ object CapsuleIslands {
             level = when (id) {
                 PaymentIslandController.NOTIFICATION_ID -> NoticeLevel.GOOGLE
                 ChargingIslandController.NOTIFICATION_ID -> NoticeLevel.CHARGING
-                else -> NoticeLevel.of(type, source, extras.getBoolean(EXTRA_PERMANENT) && !isRunning, levels)
+                HotspotIsland.NOTIFICATION_ID -> NoticeLevel.HOTSPOT
+                else -> if (isTransfer) NoticeLevel.TRANSFER else NoticeLevel.of(type, source, extras.getBoolean(EXTRA_PERMANENT) && !isRunning, levels)
             },
             app = app,
             notification = notification

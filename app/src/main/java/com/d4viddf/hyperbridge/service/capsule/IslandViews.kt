@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import com.d4viddf.hyperbridge.service.hotspot.HotspotIsland
 import com.d4viddf.hyperbridge.util.openSource
 import android.app.ActivityOptions
 import android.app.Notification
@@ -241,7 +242,18 @@ internal fun IslandCard(island: CapsuleIsland, modifier: Modifier, onCollapse: (
             openIsland(context, island, onOpened)
         }
         .padding(start = CARD_SIDE, end = CARD_SIDE, top = CARD_TOP, bottom = CARD_BOTTOM)
-    if (island.event == CapsuleEvent.HOTSPOT) return HotspotCard(island, frame)
+    if (island.event == CapsuleEvent.HOTSPOT) return HotspotCard(
+        island, frame,
+        onHide = {
+            onCollapse()
+            HotspotIsland.dismiss()
+        },
+        onTurnOff = {
+            onCollapse()
+            openIsland(context, island, onOpened)
+            HotspotIsland.dismiss()
+        }
+    )
     Column(frame, verticalArrangement = Arrangement.SpaceBetween) {
         Row(
             Modifier.fillMaxWidth().weight(1f),

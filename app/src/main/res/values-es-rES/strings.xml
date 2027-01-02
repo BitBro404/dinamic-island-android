@@ -2356,6 +2356,8 @@
     <string name="hotspot_desc">Muestra en la cápsula propia los equipos conectados y la velocidad de los datos móviles, con lo que gasta el teléfono, mientras compartes tu conexión.</string>
     <string name="hotspot_download">Descarga</string>
     <string name="hotspot_upload">Carga</string>
+    <string name="hotspot_hide">Ocultar</string>
+    <string name="hotspot_turn_off">Apagar en Ajustes</string>
     <string name="hotspot_used">Datos móviles desde las %1$s: %2$s</string>
     <plurals name="hotspot_devices">
         <item quantity="one">%d equipo conectado</item>

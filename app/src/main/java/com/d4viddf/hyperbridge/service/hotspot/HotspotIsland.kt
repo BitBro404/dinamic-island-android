@@ -24,6 +24,7 @@ class HotspotIsland(private val context: Context) {
     /** [noticeText] is null when the hotspot is off. */
     @Synchronized
     fun update(noticeText: String?) {
+        if (noticeText == null) isDismissed = false
         text = noticeText
         refresh()
     }
@@ -35,7 +36,7 @@ class HotspotIsland(private val context: Context) {
     }
 
     private fun refresh() {
-        val wanted = text.takeIf { isEnabled }
+        val wanted = text.takeIf { isEnabled && !isDismissed }
         // The same notice again would bring back an island the user took away.
         if (wanted == shown) return
         if (shown == null) start = Start(Date(), Hotspot.traffic())
@@ -44,14 +45,14 @@ class HotspotIsland(private val context: Context) {
     }
 
     private fun build(devices: Int?): Notification {
-        val settings = Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val settings = Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         val icon = ContextCompat.getDrawable(context, R.drawable.ic_toggle_hotspot)?.mutate()?.apply { setTint(GREEN) }?.toBitmap(ICON_PX, ICON_PX)
         return NotificationCompat.Builder(context, BridgeNotificationChannels.ACTIVE)
             .setSmallIcon(R.drawable.ic_toggle_hotspot)
             .setLargeIcon(icon)
             .setContentTitle(context.getString(R.string.panel_hotspot))
             .setContentText(devices?.let { context.resources.getQuantityString(R.plurals.hotspot_devices, it, it) })
-            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, settings, PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, settings, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             // One more device is not a new notice.
             .setOnlyAlertOnce(true)
             .build().apply {
@@ -71,6 +72,14 @@ class HotspotIsland(private val context: Context) {
         /** Since when the card counts: the hotspot was turned on, or the app started with it on. */
         @Volatile var start: Start? = null
             private set
+
+        /** The user took it away, so it stays away until the hotspot is turned off. */
+        @Volatile private var isDismissed = false
+
+        fun dismiss() {
+            isDismissed = true
+            CapsuleIslands.drop(NOTIFICATION_ID)
+        }
 
         /** The unit the user chose. */
         @Volatile var isMbps = true

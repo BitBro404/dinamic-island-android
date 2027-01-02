@@ -19,3 +19,6 @@
 - El tráfico de los equipos del hotspot no aparece en los contadores de `ap0` que lee la app (`TrafficStats`): pasa por BPF offload. Sí aparece en los de datos móviles, a golpes de 4 a 8 s. Probar siempre con una descarga real de internet, no con un ping al teléfono.
 - `IslandSheet` la comparten el panel, el clima y las notas. La tarjeta del clima ya es desplazable: hacer desplazable la hoja cierra la app.
 - Para abrir una pantalla de Ajustes hacen falta `NEW_TASK` y `CLEAR_TASK`; sin ellos vuelve la que ya estaba abierta.
+- La señal `WIFI_AP_STATE_CHANGED` (hotspot encendido o apagado) solo llega con `ACCESS_WIFI_STATE`; sin él Android la descarta sin error en la app. Se ve en `dumpsys activity broadcasts`.
+- Android conserva un aviso pospuesto aunque su app ya lo haya quitado: no basta con que esté en `snoozedNotifications` para darlo por vigente.
+- Una app normal no puede apagar el hotspot (`TETHER_PRIVILEGED`): hay que abrir `TETHER_SETTINGS`.

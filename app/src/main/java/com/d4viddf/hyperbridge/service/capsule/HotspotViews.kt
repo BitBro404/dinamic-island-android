@@ -1,5 +1,12 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.text.format.Formatter
@@ -94,10 +101,10 @@ internal fun RowScope.HotspotSide(island: CapsuleIsland, isLeft: Boolean, side: 
     }
 }
 
-internal val HOTSPOT_CARD_HEIGHT = 178.dp
+internal val HOTSPOT_CARD_HEIGHT = 234.dp
 
 @Composable
-internal fun HotspotCard(island: CapsuleIsland, modifier: Modifier) {
+internal fun HotspotCard(island: CapsuleIsland, modifier: Modifier, onHide: () -> Unit, onTurnOff: () -> Unit) {
     val context = LocalContext.current
     val ink = LocalInk.current
     val speed = hotspotSpeed()
@@ -122,5 +129,21 @@ internal fun HotspotCard(island: CapsuleIsland, modifier: Modifier) {
             start?.let { stringResource(R.string.hotspot_used, DateFormat.getTimeFormat(context).format(it.at), Formatter.formatShortFileSize(context, used.coerceAtLeast(0))) }.orEmpty(),
             color = ink.soft, fontSize = 13.sp, maxLines = 1
         )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardAction(R.string.hotspot_hide, ink.tile, ink.main, onHide)
+            // Android only lets its own apps turn it off, so this opens the screen with the switch.
+            CardAction(R.string.hotspot_turn_off, TurnOff, Color.White, onTurnOff)
+        }
     }
+}
+
+/** White on it has a contrast of 5. */
+private val TurnOff = Color(0xFFC62828)
+
+@Composable
+private fun RowScope.CardAction(label: Int, fill: Color, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.weight(1f).height(48.dp).clip(CircleShape).background(fill).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) { Text(stringResource(label), color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
 }

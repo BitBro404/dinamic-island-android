@@ -2480,6 +2480,8 @@
     <string name="hotspot_desc">Shows on the capsule of the app the connected devices and the speed of the mobile data, with what the phone uses, while you share your connection.</string>
     <string name="hotspot_download">Download</string>
     <string name="hotspot_upload">Upload</string>
+    <string name="hotspot_hide">Hide</string>
+    <string name="hotspot_turn_off">Turn off in Settings</string>
     <string name="hotspot_used">Mobile data since %1$s: %2$s</string>
     <plurals name="hotspot_devices">
         <item quantity="one">%d device connected</item>

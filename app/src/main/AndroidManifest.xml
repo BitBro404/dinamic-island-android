@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Without it Android does not tell when the hotspot is turned on or off. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <!-- Weather in the resting pill: rounded coordinates go to api.open-meteo.com, nothing else. -->
     <uses-permission android:name="android.permission.INTERNET" />

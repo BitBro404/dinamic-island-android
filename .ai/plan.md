@@ -1149,6 +1149,11 @@ Siguiente paso: prueba real 167 (usuario).
 - Comprobado: con una descarga limitada a unos 4000 kbps, la píldora marcó 4647 y 4891, con el gasto del teléfono incluido.
 - Consumo con el hotspot a la vista y tráfico: unos 290 ms cada 15 s (1,9 % de un núcleo), con picos mayores sin explicar mientras se usaba Instagram.
 
+- [x] 178. La isla volvía tras apagar el hotspot: Android conserva el aviso pospuesto y la app lo releía al encender la pantalla. Ahora solo cuenta si existe la interfaz del hotspot. 943 pruebas, 0 fallos.
+- [x] 179. Con 178 seguía igual al apagarlo: Android negaba a la app la señal `WIFI_AP_STATE_CHANGED` por faltar `ACCESS_WIFI_STATE` (permiso normal, sin pregunta al usuario). Añadido al manifiesto. El usuario confirmó que funciona.
+
+- [x] 180. Botones en la tarjeta: "Ocultar" quita la isla hasta que se apague el hotspot; "Apagar en Ajustes" además abre la pantalla con el interruptor. Android reserva apagarlo a las apps del sistema (`TETHER_PRIVILEGED`). El usuario confirmó que funciona.
+
 ## Interruptores al estilo Xiaomi en el panel (aprobado, 2027-01-01)
 
 ### Hechos

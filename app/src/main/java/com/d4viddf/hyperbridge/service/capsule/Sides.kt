@@ -101,8 +101,8 @@ private fun Side(rest: RestContent, side: SideStyle, isLeft: Boolean, height: Dp
 }
 
 @Composable
-internal fun Ring(progress: Int, color: Color, size: Dp) = CircularProgressIndicator(
-    progress = { progress / 100f }, modifier = Modifier.size(size), color = color, trackColor = LocalInk.current.tile, strokeWidth = 3.dp
+internal fun Ring(progress: Int, color: Color, size: Dp, thickness: Dp = 3.dp) = CircularProgressIndicator(
+    progress = { progress / 100f }, modifier = Modifier.size(size), color = color, trackColor = LocalInk.current.tile, strokeWidth = thickness
 )
 
 /** One frame per minute, and only while it is on the capsule. */

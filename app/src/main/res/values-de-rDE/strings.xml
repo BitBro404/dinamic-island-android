@@ -92,17 +92,6 @@
     <string name="whats_new_title">Neu in %s</string>
     <string name="awesome">Super!</string>
     <string name="island_behavior">Island-Verhalten</string>
-    <string name="limit_strategy">Grenzstrategie</string>
-    <string name="limit_desc">Was passiert, wenn 9 Islands erreicht sind?</string>
-    <string name="mode_fcfs_title">First Come, First Served</string>
-    <string name="mode_fcfs_desc">Behält die ersten 9 Benachrichtigungen. Neue werden ignoriert, bis Platz frei wird.</string>
-    <string name="mode_recent_title">Neueste zuerst (Standard)</string>
-    <string name="mode_recent_desc">Neue Benachrichtigungen ersetzen die ältesten.</string>
-    <string name="mode_priority_title">Eigene Priorität</string>
-    <string name="mode_priority_desc">Bestimme, welche Typen (z. B. Anrufe) wichtiger sind.</string>
-    <string name="priority_order">Prioritätsreihenfolge</string>
-    <string name="priority_order_desc">Hohe Priorität (oben) ersetzt niedrige (unten).</string>
-    <string name="configure_order">Reihenfolge anpassen</string>
     <string name="global_settings">Globale Einstellungen</string>
     <string name="global_settings_desc">Behavior, motor, inline reply, and smart actions</string>
     <string name="island_appearance">Island-Aussehen</string>
@@ -125,8 +114,6 @@
     <string name="version_history">Versionsverlauf</string>
     <string name="title_0_2_0">Das Informations-Update</string>
     <string name="title_0_1_0">Das Expressive Update</string>
-    <string name="priority_edu_title">Neu: Kontrolle über die Island</string>
-    <string name="priority_edu_desc">Set island behavior when multiple notifications arrive simultaneously.</string>
     <string name="badge_new">NEU</string>
     <string name="nav_layout_title">Navigationslayout</string>
     <string name="nav_layout_desc">Wähle, wo Informationen angezeigt werden</string>

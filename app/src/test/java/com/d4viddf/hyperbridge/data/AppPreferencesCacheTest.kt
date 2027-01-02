@@ -1,9 +1,11 @@
 package com.d4viddf.hyperbridge.data
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import com.d4viddf.hyperbridge.service.capsule.NoticeLevel
 import com.d4viddf.hyperbridge.data.db.AppSetting
 import com.d4viddf.hyperbridge.data.db.SettingsDao
 import com.d4viddf.hyperbridge.data.db.SettingsKeys
-import com.d4viddf.hyperbridge.models.IslandLimitMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -21,7 +23,7 @@ class AppPreferencesCacheTest {
         val flow = MutableStateFlow<List<AppSetting>>(emptyList())
 
         override fun getSettingFlow(key: String): Flow<String?> =
-            MutableStateFlow(settingsMap[key])
+            flow { emit(settingsMap[key]) }
 
         override suspend fun getSetting(key: String): String? =
             settingsMap[key]
@@ -74,30 +76,6 @@ class AppPreferencesCacheTest {
         preferences.putInCacheForTesting(SettingsKeys.ALLOWED_PACKAGES, "com.telegram")
         assertFalse(preferences.isAppAllowedSync("com.whatsapp"))
         assertTrue(preferences.isAppAllowedSync("com.telegram"))
-    }
-
-    @Test
-    fun getAppPriorityFastAssignsZeroBasedRankOrMaxInt() {
-        preferences.putInCacheForTesting(SettingsKeys.PRIORITY_ORDER, "com.whatsapp,com.slack,com.spotify")
-
-        assertEquals(0, preferences.getAppPriorityFast("com.whatsapp"))
-        assertEquals(1, preferences.getAppPriorityFast("com.slack"))
-        assertEquals(2, preferences.getAppPriorityFast("com.spotify"))
-        assertEquals(Int.MAX_VALUE, preferences.getAppPriorityFast("com.unknown.app"))
-    }
-
-    @Test
-    fun getLimitModeSyncFallsBackToMostRecentAndParsesCorrectly() {
-        assertEquals(IslandLimitMode.MOST_RECENT, preferences.getLimitModeSync())
-
-        preferences.putInCacheForTesting("limit_mode", IslandLimitMode.FIRST_COME.name)
-        assertEquals(IslandLimitMode.FIRST_COME, preferences.getLimitModeSync())
-
-        preferences.putInCacheForTesting("limit_mode", IslandLimitMode.PRIORITY.name)
-        assertEquals(IslandLimitMode.PRIORITY, preferences.getLimitModeSync())
-
-        preferences.putInCacheForTesting("limit_mode", "INVALID_VALUE")
-        assertEquals(IslandLimitMode.MOST_RECENT, preferences.getLimitModeSync())
     }
 
     @Test
@@ -213,5 +191,62 @@ class AppPreferencesCacheTest {
         preferences.toggleApp("b", false)
         assertEquals(emptySet<String>(), preferences.enableKnownAppsOnce(listOf("a", "b")))
         assertEquals("a", fakeDao.settingsMap[SettingsKeys.ALLOWED_PACKAGES])
+    }
+
+    @Test
+    fun socialAdsAreHiddenUnlessTheUserSaysSo() {
+        assertTrue(preferences.hidesSocialAdsSync())
+        preferences.putInCacheForTesting(SettingsKeys.HIDE_SOCIAL_ADS, "PLAID")
+        assertTrue(preferences.hidesSocialAdsSync())
+        preferences.putInCacheForTesting(SettingsKeys.HIDE_SOCIAL_ADS, "false")
+        assertFalse(preferences.hidesSocialAdsSync())
+    }
+
+    @Test
+    fun theOrderOfTheCapsuleMovesOneStepAtATimeAndGoesBack() = kotlinx.coroutines.runBlocking {
+        val usual = preferences.noticeOrderFlow.first()
+        preferences.moveNoticeLevel(NoticeLevel.MUSIC, -1)
+        assertEquals(usual.indexOf(NoticeLevel.MUSIC) - 1, preferences.noticeOrderFlow.first().indexOf(NoticeLevel.MUSIC))
+        preferences.moveNoticeLevel(NoticeLevel.WORK, -1)
+        assertEquals("nothing goes before the calls", NoticeLevel.CALL, preferences.noticeOrderFlow.first().first())
+        preferences.moveNoticeLevel(NoticeLevel.BACKGROUND, 1)
+        assertEquals(NoticeLevel.BACKGROUND, preferences.noticeOrderFlow.first().last())
+        preferences.resetNoticeOrder()
+        assertEquals(usual, preferences.noticeOrderFlow.first())
+    }
+
+    @Test
+    fun transfersAreShownUntilTheUserTurnsThemOff() = kotlinx.coroutines.runBlocking {
+        assertTrue(preferences.showsTransfersSync())
+        preferences.setShowTransfers(false)
+        assertFalse(preferences.showsTransfersSync())
+        assertFalse(preferences.showTransfersFlow.first())
+    }
+
+    @Test
+    fun theHotspotIsShownInMbpsUntilTheUserChanges() = kotlinx.coroutines.runBlocking {
+        assertTrue(preferences.hotspotIslandFlow.first())
+        assertTrue(preferences.hotspotMbpsFlow.first())
+        preferences.setHotspotIsland(false)
+        preferences.setHotspotMbps(false)
+        assertFalse(preferences.hotspotIslandFlow.first())
+        assertFalse(preferences.hotspotMbpsFlow.first())
+    }
+
+    @Test
+    fun theDetailsOfChargingAreOffUntilTheUserWantsThem() = kotlinx.coroutines.runBlocking {
+        assertFalse(preferences.chargingDesignFlow.first().showDetails)
+        preferences.setChargingDetails(true)
+        assertTrue(preferences.chargingDesignFlow.first().showDetails)
+        assertTrue(preferences.getChargingDesignSync().showDetails)
+    }
+
+    @Test
+    fun noAppIsFollowedUntilTheUserAllowsIt() = kotlinx.coroutines.runBlocking {
+        assertTrue(preferences.getTripAppsSync().isEmpty())
+        preferences.setTripApp("sinet.startup.inDriver", true)
+        assertTrue("sinet.startup.inDriver" in preferences.getTripAppsSync())
+        preferences.setTripApp("sinet.startup.inDriver", false)
+        assertTrue(preferences.getTripAppsSync().isEmpty())
     }
 }

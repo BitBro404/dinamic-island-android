@@ -12,7 +12,6 @@ import com.d4viddf.hyperbridge.data.db.SettingsKeys
 import com.d4viddf.hyperbridge.models.AppSmartActionsOverride
 import com.d4viddf.hyperbridge.models.CallStage
 import com.d4viddf.hyperbridge.models.IslandConfig
-import com.d4viddf.hyperbridge.models.IslandLimitMode
 import com.d4viddf.hyperbridge.models.NavContent
 import com.d4viddf.hyperbridge.models.NotificationType
 import com.d4viddf.hyperbridge.models.SmartActionType
@@ -23,12 +22,15 @@ import com.d4viddf.hyperbridge.models.WidgetSize
 import com.d4viddf.hyperbridge.service.capsule.CapsuleStyle
 import com.d4viddf.hyperbridge.service.capsule.OwnCard
 import com.d4viddf.hyperbridge.service.capsule.SavedThemes
+import com.d4viddf.hyperbridge.service.capsule.NoticeLevel
 import com.d4viddf.hyperbridge.service.gesture.IslandAction
 import com.d4viddf.hyperbridge.service.gesture.IslandTrigger
 import com.d4viddf.hyperbridge.service.systemtoggles.SystemToggle
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import com.d4viddf.hyperbridge.service.ReminderPolicy
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -258,7 +260,6 @@ class AppPreferences internal constructor(
         val current = systemTogglesSelectionFlow.first()
         save("system_toggles_selected", SystemToggle.serialize(if (selected) current + toggle else current - toggle))
     }
-    suspend fun setPriorityEduShown(shown: Boolean) = save(SettingsKeys.PRIORITY_EDU, shown.toString())
 
     val featuredPermissionWarningFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.FEATURED_PERMISSION_WARNING).map { it.toBoolean(false) }
     suspend fun setFeaturedPermissionWarning(show: Boolean) = save(SettingsKeys.FEATURED_PERMISSION_WARNING, show.toString())
@@ -345,14 +346,66 @@ class AppPreferences internal constructor(
         }
     }
 
-    // --- LIMITS & PRIORITY ---
-    val limitModeFlow: Flow<IslandLimitMode> = dao.getSettingFlow("limit_mode").map {
-        try { IslandLimitMode.valueOf(it ?: IslandLimitMode.MOST_RECENT.name) } catch(_: Exception) { IslandLimitMode.MOST_RECENT }
-    }
-    val appPriorityListFlow: Flow<List<String>> = dao.getSettingFlow(SettingsKeys.PRIORITY_ORDER).map { it.deserializeList() }
+    val hideSocialAdsFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.HIDE_SOCIAL_ADS).map { it.toBoolean(true) }
 
-    suspend fun setLimitMode(mode: IslandLimitMode) = save("limit_mode", mode.name)
-    suspend fun setAppPriorityOrder(order: List<String>) = save(SettingsKeys.PRIORITY_ORDER, order.joinToString(","))
+    suspend fun setHideSocialAds(hide: Boolean) = save(SettingsKeys.HIDE_SOCIAL_ADS, hide.toString())
+
+    /** Files over Bluetooth, Quick Share or Xiaomi Share. */
+    val showTransfersFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SHOW_TRANSFERS).map { it.toBoolean(true) }
+
+    suspend fun setShowTransfers(show: Boolean) = save(SettingsKeys.SHOW_TRANSFERS, show.toString())
+
+    fun showsTransfersSync(): Boolean = memoryCache[SettingsKeys.SHOW_TRANSFERS].toBoolean(true)
+
+    val hotspotIslandFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.HOTSPOT_ISLAND).map { it.toBoolean(true) }.distinctUntilChanged()
+
+    suspend fun setHotspotIsland(show: Boolean) = save(SettingsKeys.HOTSPOT_ISLAND, show.toString())
+
+    /** Off is kbps. */
+    val hotspotMbpsFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.HOTSPOT_MBPS).map { it.toBoolean(true) }
+
+    suspend fun setHotspotMbps(isMbps: Boolean) = save(SettingsKeys.HOTSPOT_MBPS, isMbps.toString())
+
+    /** How often the island reminds of what is pending; 0 is off. */
+    val reminderMinutesFlow: Flow<Int> = dao.getSettingFlow(SettingsKeys.REMINDER_MINUTES).map(ReminderPolicy::minutes).distinctUntilChanged()
+
+    suspend fun setReminderMinutes(minutes: Int) = save(SettingsKeys.REMINDER_MINUTES, minutes.toString())
+
+    /** The apps whose rides and orders the user lets the island follow. */
+    val tripAppsFlow: Flow<Set<String>> = dao.getSettingFlow(SettingsKeys.TRIP_APPS).map { it.deserializeSet() }
+
+    suspend fun setTripApp(packageName: String, isFollowed: Boolean) {
+        val current = dao.getSetting(SettingsKeys.TRIP_APPS).deserializeSet()
+        save(SettingsKeys.TRIP_APPS, (if (isFollowed) current + packageName else current - packageName).serialize())
+    }
+
+    fun getTripAppsSync(): Set<String> = memoryCache[SettingsKeys.TRIP_APPS].deserializeSet()
+
+    fun hidesSocialAdsSync(): Boolean = memoryCache[SettingsKeys.HIDE_SOCIAL_ADS].toBoolean(true)
+
+    /** The apps the user moved to another level; the rest keep the usual one. */
+    val noticeLevelsFlow: Flow<Map<String, NoticeLevel>> = dao.getSettingFlow(SettingsKeys.NOTICE_LEVELS).map(NoticeLevel::decode)
+
+    /** Null goes back to the usual one. */
+    suspend fun setNoticeLevel(packageName: String, level: NoticeLevel?) {
+        val others = NoticeLevel.decode(dao.getSetting(SettingsKeys.NOTICE_LEVELS)) - packageName
+        save(SettingsKeys.NOTICE_LEVELS, NoticeLevel.encode(if (level == null) others else others + (packageName to level)))
+    }
+
+    /** Who goes first on the capsule. */
+    val noticeOrderFlow: Flow<List<NoticeLevel>> = dao.getSettingFlow(SettingsKeys.NOTICE_ORDER).map(NoticeLevel::decodeOrder)
+
+    /** [step] is -1 to go before the one above it and 1 to go after the one below. */
+    suspend fun moveNoticeLevel(level: NoticeLevel, step: Int) {
+        val order = NoticeLevel.decodeOrder(dao.getSetting(SettingsKeys.NOTICE_ORDER)).toMutableList()
+        val at = order.indexOf(level)
+        // A call always goes first.
+        if (level == NoticeLevel.CALL || at + step !in 1..order.lastIndex) return
+        order.add(at + step, order.removeAt(at))
+        save(SettingsKeys.NOTICE_ORDER, NoticeLevel.encodeOrder(order))
+    }
+
+    suspend fun resetNoticeOrder() = save(SettingsKeys.NOTICE_ORDER, "")
 
     // --- NOTIFICATION TYPES ---
     fun getAppConfig(packageName: String): Flow<Set<String>> {
@@ -538,18 +591,22 @@ class AppPreferences internal constructor(
                 ?: com.d4viddf.hyperbridge.models.ChargingSpeedMode.REAL_TIME
         }
 
+    val chargingDetailsFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.CHARGING_DETAILS).map { it.toBoolean(false) }
+
     val chargingDesignFlow: Flow<com.d4viddf.hyperbridge.models.ChargingDesignConfig> =
         combine(
             chargingLeftDesignFlow,
             chargingRightDesignFlow,
             chargingExpandedProgressBarFlow,
-            chargingSpeedModeFlow
-        ) { left, right, showExpandedProgressBar, speedMode ->
+            chargingSpeedModeFlow,
+            chargingDetailsFlow
+        ) { left, right, showExpandedProgressBar, speedMode, showDetails ->
             com.d4viddf.hyperbridge.models.ChargingDesignConfig(
                 left = left,
                 right = right,
                 showExpandedProgressBar = showExpandedProgressBar,
-                speedMode = speedMode
+                speedMode = speedMode,
+                showDetails = showDetails
             )
         }
 
@@ -561,6 +618,8 @@ class AppPreferences internal constructor(
 
     suspend fun setChargingExpandedProgressBar(show: Boolean) =
         save(SettingsKeys.CHARGING_EXPANDED_PROGRESS_BAR, show.toString())
+
+    suspend fun setChargingDetails(show: Boolean) = save(SettingsKeys.CHARGING_DETAILS, show.toString())
 
     suspend fun setChargingSpeedMode(mode: com.d4viddf.hyperbridge.models.ChargingSpeedMode) =
         save(SettingsKeys.CHARGING_SPEED_MODE, mode.name)
@@ -1167,26 +1226,6 @@ class AppPreferences internal constructor(
         return raw.deserializeSet().contains(packageName)
     }
 
-    fun getAppPriorityOrderSync(): List<String> {
-        val raw = memoryCache[SettingsKeys.PRIORITY_ORDER]
-        return raw.deserializeList()
-    }
-
-    fun getAppPriorityFast(packageName: String): Int {
-        val priorityList = getAppPriorityOrderSync()
-        val index = priorityList.indexOf(packageName)
-        return if (index == -1) Int.MAX_VALUE else index
-    }
-
-    fun getLimitModeSync(): IslandLimitMode {
-        val raw = memoryCache["limit_mode"]
-        return try {
-            IslandLimitMode.valueOf(raw ?: IslandLimitMode.MOST_RECENT.name)
-        } catch (_: Exception) {
-            IslandLimitMode.MOST_RECENT
-        }
-    }
-
     fun getGlobalBlockedTermsSync(): Set<String> {
         return memoryCache[SettingsKeys.GLOBAL_BLOCKED_TERMS].deserializeSet()
     }
@@ -1281,7 +1320,8 @@ class AppPreferences internal constructor(
             left = getChargingLeftDesignSync(),
             right = getChargingRightDesignSync(),
             showExpandedProgressBar = getChargingExpandedProgressBarSync(),
-            speedMode = getChargingSpeedModeSync()
+            speedMode = getChargingSpeedModeSync(),
+            showDetails = memoryCache[SettingsKeys.CHARGING_DETAILS].toBoolean(false)
         )
 
     fun isVpnIslandEnabledSync(): Boolean = memoryCache["vpn_island_enabled"]?.toBoolean(true) ?: true

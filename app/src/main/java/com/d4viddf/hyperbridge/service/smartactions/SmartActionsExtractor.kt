@@ -103,12 +103,17 @@ object SmartActionsExtractor {
      * thousands separators, dates, and amounts next to a currency sign.
      */
     private val OTP_CANDIDATE = Regex(
-        "(?i)(?<![\\p{L}\\p{N}+/€$£¥#])(?<!\\d[ .,-])" +
+        "(?i)(?<![\\p{L}\\p{N}+/€$£¥#])(?<!\\d[ .,-])(?<![€$£¥]\\s)(?<!\\b(?:cop|eur|usd)\\s)" +
                 "(\\d{3}[ -]\\d{3}|\\d{4,8})" +
-                "(?![\\p{N}/-])(?![.,]\\d)(?![ -]\\d)(?!\\s?(?:[%€$£¥]|eur|usd|gbp|chf)(?![\\p{L}]))"
+                "(?![\\p{N}/-])(?![.,]\\d)(?![ -]\\d)(?!\\s?(?:[%€$£¥]|eur|usd|gbp|chf|cop|pesos)(?![\\p{L}]))"
     )
 
     private val YEAR_LIKE = Regex("^(?:19|20)\\d{2}$")
+
+    /** What goes before the last digits of a card: "*4521", "•••• 4521", "tarjeta terminada en 4521". */
+    private val CARD_BEFORE = Regex(
+        "(?i)(?:[*•·]\\s?|\\b(?:tarjeta|card|cuenta|account|terminad[ao]|ending|finalizad[ao])(?:\\s+(?:terminad[ao]|ending|finalizad[ao]))?(?:\\s+(?:en|in|con))?\\s+)$"
+    )
 
     private const val OTP_MAX_DISTANCE_AFTER_KEYWORD = 120
     private const val OTP_MAX_DISTANCE_BEFORE_KEYWORD = 80
@@ -128,6 +133,8 @@ object SmartActionsExtractor {
             val start = candidate.range.first
             val end = candidate.range.last + 1
             val yearLike = YEAR_LIKE.matches(digits)
+            // "*4521*" is bold text of a chat, not a card.
+            if (digits.length == 4 && cleaned.getOrNull(end) != '*' && CARD_BEFORE.containsMatchIn(cleaned.substring(maxOf(0, start - 40), start))) continue
 
             var score = Int.MAX_VALUE
             for (kw in keywords) {
@@ -198,7 +205,7 @@ object SmartActionsExtractor {
     private const val STREET_PREFIX =
         "calle|c/|c\\.|cl\\.|avenida|avda\\.?|av\\.|paseo|p[ºo°]\\.?|plaza|pza\\.?|pl\\.|camino|carretera|ctra\\.?|" +
                 "ronda|rda\\.?|traves[ií]a|trav\\.?|glorieta|bulevar|urbanizaci[oó]n|urb\\.?|pol[ií]gono|pol\\.|" +
-                "r[uú]a|praza|pra[çc]a|avinguda|carrer|passeig|pla[çc]a|lugar|estrada|largo|" +
+                "r[uú]a|praza|pra[çc]a|avinguda|carrer|passeig|plaça|lugar|estrada|largo|" +
                 "via|viale|piazza|corso|vicolo|strada|" +
                 "rue|boulevard|bd\\.?|chemin|all[ée]e|impasse|quai|cours|route|passage"
 
@@ -265,6 +272,13 @@ object SmartActionsExtractor {
                 "\\s+($HOUSE_NUMBER)$AFTER_NUMBER$CITY_TAIL"
     )
 
+    /** Colombia: "Carrera 15 # 93-60", "Cra. 7 No. 72-41 Sur", "Kr 11A 82-01, Bogotá". */
+    private val ADDRESS_CO = Regex(
+        "(?u)(?<![\\p{L}\\p{N}])(?i:carrera|cra|cr|kra|kr|calle|cll|cl|diagonal|diag|dg|transversal|transv|tv|avenida|av|circular)\\.?\\s+" +
+                "\\d{1,3}\\s?[A-Z]?(?i:\\s?bis)?(?i:\\s(?:sur|norte|este|oeste))?\\s*(?i:#|n[oº°]\\.?)?\\s*" +
+                "\\d{1,3}\\s?[A-Z]?\\s?[-–]\\s?\\d{1,3}(?![\\p{N}])(?i:\\s(?:sur|norte|este|oeste)\\b)?$CITY_TAIL"
+    )
+
     private val POSTAL_CITY = Regex("\\d{4,5}\\s+\\p{Lu}")
 
     private fun findNavigation(text: String, taken: List<IntRange>): Pair<SmartAction, IntRange>? {
@@ -282,6 +296,7 @@ object SmartActionsExtractor {
 
         val hasContext = NAV_CONTEXT.containsMatchIn(text)
         val candidates = sequence {
+            yieldAll(ADDRESS_CO.findAll(text).map { it to false })
             yieldAll(ADDRESS_PREFIX.findAll(text).map { it to false })
             yieldAll(ADDRESS_FR.findAll(text).map { it to false })
             yieldAll(ADDRESS_EN.findAll(text).map { it to false })
@@ -292,7 +307,7 @@ object SmartActionsExtractor {
             if (taken.any { it.overlaps(m.range) }) continue
             val address = m.value.trim().trimEnd(',', '.', ';')
             if (weak && !hasContext && !POSTAL_CITY.containsMatchIn(address)) continue
-            if (address.count { it.isLetter() } < 4) continue
+            if (address.count { it.isLetter() } < 4 && !ADDRESS_CO.matches(address)) continue
             return SmartAction(
                 SmartActionType.NAVIGATION,
                 value = address,
@@ -329,6 +344,17 @@ object SmartActionsExtractor {
         }
     }
 
+    /**
+     * The site a link really opens, for its button: "rappi.com.pago.xyz" is "pago.xyz". Null when it cannot be told.
+     * shortcut: two or three labels by their length, use the public suffix list if a site shows up wrong.
+     */
+    fun site(link: String): String? {
+        val labels = runCatching { java.net.URI(link).host }.getOrNull()?.removePrefix("www.")?.split('.') ?: return null
+        if (labels.size < 2 || labels.last().all(Char::isDigit)) return null
+        val hasCountry = labels.size > 2 && labels.last().length == 2 && labels[labels.size - 2].length <= 3
+        return labels.takeLast(if (hasCountry) 3 else 2).joinToString(".").lowercase()
+    }
+
     private fun findUrl(text: String, taken: List<IntRange>): Pair<SmartAction, IntRange>? {
         for (m in URL_CANDIDATE.findAll(text)) {
             if (taken.any { it.overlaps(m.range) }) continue
@@ -355,10 +381,13 @@ object SmartActionsExtractor {
 
     private val DATE_LIKE = Regex("^\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}$")
 
+    private const val COLOMBIAN_CARRIERS = "servientrega|coordinadora|interrapid[ií]simo"
+
     /** Words that make a preceding number an identifier rather than something to dial. */
     private val PHONE_NEGATIVE_CONTEXT = Regex(
         "(?i)(?<![\\p{L}])(?:order|orden|pedido|ref\\p{L}*|invoice|factura|account|cuenta|iban|tracking|seguimiento|env[ií]o|shipment|" +
-                "amount|importe|total|balance|saldo|card|tarjeta|n[ºo°]\\.?|#|id|code|c[oó]digo|otp|pin)\\s*:?\\s*$"
+                "amount|importe|total|balance|saldo|card|tarjeta|n[ºo°]\\.?|#|id|code|c[oó]digo|otp|pin|gu[ií]a|$COLOMBIAN_CARRIERS)" +
+                "(?:\\s+(?:es|is|n[uú]mero))?\\s*:?\\s*$"
     )
 
     private fun findPhone(text: String, taken: List<IntRange>): Pair<SmartAction, IntRange>? {
@@ -406,6 +435,8 @@ object SmartActionsExtractor {
         CarrierPattern("Postal", Regex("\\b[A-Z]{2}\\d{9}[A-Z]{2}\\b")) { GENERIC_TRACKER + it },
         CarrierPattern("FedEx", Regex("\\b(?:\\d{12}|\\d{15}|\\d{20})\\b"), Regex("(?i)fedex")) { "https://www.fedex.com/fedextrack/?trknbr=$it" },
         CarrierPattern("DHL", Regex("\\b\\d{10}\\b"), Regex("(?i)\\bdhl\\b")) { "https://www.dhl.com/global-en/home/tracking.html?tracking-id=$it" },
+        // Their own pages have no known link for one parcel. A number that starts with 3 and has ten digits is a mobile.
+        CarrierPattern("Parcel", Regex("(?<![\\d+-])(?!3\\d{9}\\b)\\d{9,13}(?![\\d-])(?![.,]\\d)"), Regex("(?i)$COLOMBIAN_CARRIERS|gu[ií]a\\b.*\\benv[ií]a\\b|\\benv[ií]a\\b.*gu[ií]a\\b")) { GENERIC_TRACKER + it },
         // Anything that looks like a shipment reference, only when the text is clearly about a parcel.
         CarrierPattern("Parcel", Regex("\\b(?=[A-Z0-9]*\\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{10,30}\\b"), TRACKING_CONTEXT) { GENERIC_TRACKER + it },
         CarrierPattern("Parcel", Regex("(?<![\\d+-])(?<!\\d[.,])\\d{12,22}(?![\\d-])(?![.,]\\d)"), TRACKING_CONTEXT) { GENERIC_TRACKER + it }

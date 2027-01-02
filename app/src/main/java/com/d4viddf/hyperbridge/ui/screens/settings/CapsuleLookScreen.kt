@@ -203,6 +203,7 @@ private fun CapsuleSettings(style: CapsuleStyle, move: (CapsuleStyle) -> Unit, d
         save(style.copy(wideWidth = if (it) (style.restWidth(isWide = true) * 100).roundToInt() else null))
     }
     style.wideWidth?.let { wide -> Setting(R.string.look_wide_width, wide, CapsuleStyle.WIDTH, " %") { style.copy(wideWidth = it) } }
+    SwitchRow(R.string.look_contracts, R.string.look_contracts_desc, style.contracts) { save(style.copy(contracts = it)) }
     Setting(R.string.capsule_style_height, style.height, CapsuleStyle.HEIGHT, " %") { style.copy(height = it) }
     Setting(R.string.capsule_style_x, style.offsetX, CapsuleStyle.OFFSET_X, " dp") { style.copy(offsetX = it) }
     Setting(R.string.capsule_style_y, style.offsetY, CapsuleStyle.OFFSET_Y, " dp") { style.copy(offsetY = it) }
@@ -505,7 +506,7 @@ internal fun wifi(context: Context) = island(
 )
 
 internal fun charging(context: Context) = island(
-    picture(context, R.drawable.ic_charging_bolt, "#FFFFFFFF"), null, "72%", context.getString(R.string.capsule_tint_charging), null, 72, "#FF34C759",
+    picture(context, R.drawable.ic_charging_bolt, "#FFFFFFFF"), null, "72%", context.getString(R.string.charging_island_charging), null, 72, "#FF34C759",
     CapsuleTint.CHARGING, CapsuleEvent.CHARGING
 )
 

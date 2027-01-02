@@ -24,5 +24,7 @@ data class ChargingDesignConfig(
     val left: ChargingLeftDesign = ChargingLeftDesign.CHARGING_SPEED,
     val right: ChargingRightDesign = ChargingRightDesign.BATTERY_PERCENTAGE,
     val showExpandedProgressBar: Boolean = true,
-    val speedMode: ChargingSpeedMode = ChargingSpeedMode.REAL_TIME
+    val speedMode: ChargingSpeedMode = ChargingSpeedMode.REAL_TIME,
+    /** The watts and the time left, in the card of the capsule. */
+    val showDetails: Boolean = false
 )

@@ -92,17 +92,6 @@
     <string name="whats_new_title">O que há de novo na %s</string>
     <string name="awesome">Incrível!</string>
     <string name="island_behavior">Comportamento da Ilha</string>
-    <string name="limit_strategy">Estratégia de Limite</string>
-    <string name="limit_desc">O que acontece quando você atinge 9 ilhas?</string>
-    <string name="mode_fcfs_title">Ordem de Chegada</string>
-    <string name="mode_fcfs_desc">Mantém os primeiros 9 aplicativos. Novos aplicativos serão ignorados até haver espaço.</string>
-    <string name="mode_recent_title">Mais Recentes (Padrão)</string>
-    <string name="mode_recent_desc">Novas notificações substituem as mais antigas.</string>
-    <string name="mode_priority_title">Prioridade Personalizada</string>
-    <string name="mode_priority_desc">Defina quais tipos (ex: Chamadas) são mais importantes.</string>
-    <string name="priority_order">Ordem de Prioridade</string>
-    <string name="priority_order_desc">Alta prioridade (Topo) substitui Baixa prioridade (Base).</string>
-    <string name="configure_order">Configurar ordem dos apps</string>
     <string name="global_settings">Configurações Globais</string>
     <string name="global_settings_desc">Behavior, motor, inline reply, and smart actions</string>
     <string name="island_appearance">Aparência da Ilha</string>
@@ -127,8 +116,6 @@
     <string name="version_history">Histórico de Versões</string>
     <string name="title_0_2_0">A Atualização de Informações</string>
     <string name="title_0_1_0">A Atualização Expressiva</string>
-    <string name="priority_edu_title">Novo: Controle a Ilha</string>
-    <string name="priority_edu_desc">Set island behavior when multiple notifications arrive simultaneously.</string>
     <string name="badge_new">NOVO</string>
     <string name="nav_layout_title">Layout de Navegação</string>
     <string name="nav_layout_desc">Escolha onde as informações aparecem</string>

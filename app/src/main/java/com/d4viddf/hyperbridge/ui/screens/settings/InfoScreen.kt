@@ -190,7 +190,7 @@ fun InfoScreen(
                 items = listOf(
                     SettingsItemData(Icons.Default.Tune, stringResource(R.string.global_settings), stringResource(R.string.global_settings_desc), key = "GLOBAL_SETTINGS", onClick = onGlobalSettingsClick),
                     SettingsItemData(Icons.Default.SettingsSuggest, stringResource(R.string.floating_setup_title), stringResource(R.string.floating_setup_settings_subtitle), key = "FLOATING_SETUP", onClick = onFloatingSetupClick),
-                    SettingsItemData(Icons.Default.LowPriority, stringResource(R.string.limit_strategy), stringResource(R.string.limit_desc), key = "BEHAVIOR", onClick = onBehaviorClick),
+                    SettingsItemData(Icons.Default.LowPriority, stringResource(R.string.app_levels), stringResource(R.string.app_levels_desc), key = "BEHAVIOR", onClick = onBehaviorClick),
                     SettingsItemData(Icons.Default.Block, stringResource(R.string.blocked_terms), stringResource(R.string.spoiler_subtitle), key = "GLOBAL_BLOCKLIST", onClick = onBlocklistClick),
                     SettingsItemData(Icons.Default.Save, stringResource(R.string.backup_restore_title), stringResource(R.string.backup_section_title), key = "BACKUP", onClick = onBackupClick)
                 )

@@ -10,10 +10,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -49,7 +47,6 @@ import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LowPriority
 import androidx.compose.material.icons.filled.NotificationAdd
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -72,7 +69,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -106,7 +102,6 @@ import com.d4viddf.hyperbridge.BuildConfig
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.models.IslandConfig
-import com.d4viddf.hyperbridge.models.IslandLimitMode
 import com.d4viddf.hyperbridge.models.NotificationType
 import com.d4viddf.hyperbridge.ui.components.EngineOptionCard
 import com.d4viddf.hyperbridge.ui.components.EnginePreview
@@ -136,7 +131,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val isShizukuWorkaroundEnabled by prefs.isShizukuWorkaroundEnabled.collectAsState(initial = false)
     val isShizukuPermissionGranted by com.d4viddf.hyperbridge.util.ShizukuManager.isPermissionGranted.collectAsState()
 
-    val totalPages = if (needsShizuku) 18 else 17
+    val totalPages = if (needsShizuku) 17 else 16
     val pagerState = rememberPagerState(pageCount = { totalPages })
     val scope = rememberCoroutineScope()
 
@@ -302,11 +297,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     9 -> CustomizationPage()
                     10 -> TriggersConfigPage(prefs)
                     11 -> EngineConfigPage(prefs)
-                    12 -> PriorityEducationPage(prefs)
-                    13 -> BehaviorConfigPage(prefs)
-                    14 -> DndConfigPage(prefs)
-                    15 -> AutoHideConfigPage(prefs)
-                    16 -> PermanentIslandConfigPage(prefs)
+                    12 -> BehaviorConfigPage(prefs)
+                    13 -> DndConfigPage(prefs)
+                    14 -> AutoHideConfigPage(prefs)
+                    15 -> PermanentIslandConfigPage(prefs)
                 }
             }
         }
@@ -588,122 +582,6 @@ fun TriggersConfigPage(prefs: AppPreferences) {
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PriorityEducationPage(prefs: AppPreferences) {
-    val currentMode by prefs.limitModeFlow.collectAsState(initial = IslandLimitMode.MOST_RECENT)
-    val scope = rememberCoroutineScope()
-    var showSheet by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState()
-
-    OnboardingPageLayout(
-        title = stringResource(R.string.priority_edu_title),
-        description = stringResource(R.string.priority_edu_desc),
-        icon = Icons.Default.LowPriority,
-        iconColor = MaterialTheme.colorScheme.primary
-    ) {
-        Button(
-            onClick = { showSheet = true },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Icon(Icons.Default.Settings, null)
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.configure), style = MaterialTheme.typography.bodyLarge)
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Text(
-            text = stringResource(R.string.onboarding_can_be_changed),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-
-        if (showSheet) {
-            ModalBottomSheet(
-                onDismissRequest = { showSheet = false },
-                sheetState = sheetState
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        stringResource(R.string.island_behavior_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    IslandLimitMode.entries.forEach { mode ->
-                        BehaviorOptionCard(
-                            mode = mode,
-                            isSelected = currentMode == mode,
-                            onClick = {
-                                scope.launch {
-                                    prefs.setLimitMode(mode)
-                                    prefs.setPriorityEduShown(true)
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun BehaviorOptionCard(
-    mode: IslandLimitMode,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    val borderColor by animateColorAsState(
-        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent, label = "border"
-    )
-    val containerColor = if (isSelected)
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-    else
-        MaterialTheme.colorScheme.surfaceContainerLow
-
-    Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = if (isSelected) BorderStroke(2.dp, borderColor) else null,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RadioButton(selected = isSelected, onClick = null)
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                Text(
-                    stringResource(mode.titleRes),
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    stringResource(mode.descRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
@@ -1505,14 +1383,6 @@ fun ListenerPermissionPagePreview() {
 fun TriggersConfigPagePreview() {
     HyperBridgeTheme {
         TriggersConfigPage(prefs = AppPreferences(LocalContext.current))
-    }
-}
-
-@Preview(showBackground = true, apiLevel = 36)
-@Composable
-fun PriorityEducationPagePreview() {
-    HyperBridgeTheme {
-        PriorityEducationPage(prefs = AppPreferences(LocalContext.current))
     }
 }
 

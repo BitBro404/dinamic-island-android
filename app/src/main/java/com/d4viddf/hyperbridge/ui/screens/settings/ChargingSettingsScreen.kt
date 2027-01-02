@@ -90,6 +90,7 @@ fun ChargingSettingsScreen(
     val showExpandedProgressBar by preferences.chargingExpandedProgressBarFlow.collectAsState(
         initial = true
     )
+    val showDetails by preferences.chargingDetailsFlow.collectAsState(initial = false)
     val showOnLockscreen by preferences.chargingIslandLockscreenFlow.collectAsState(
         initial = false
     )
@@ -99,11 +100,13 @@ fun ChargingSettingsScreen(
         rightDesign = rightDesign,
         speedMode = speedMode,
         showExpandedProgressBar = showExpandedProgressBar,
+        showDetails = showDetails,
         showOnLockscreen = showOnLockscreen,
         onLeftDesignChange = { scope.launch { preferences.setChargingLeftDesign(it) } },
         onRightDesignChange = { scope.launch { preferences.setChargingRightDesign(it) } },
         onSpeedModeChange = { scope.launch { preferences.setChargingSpeedMode(it) } },
         onShowExpandedProgressBarChange = { scope.launch { preferences.setChargingExpandedProgressBar(it) } },
+        onShowDetailsChange = { scope.launch { preferences.setChargingDetails(it) } },
         onShowOnLockscreenChange = { scope.launch { preferences.setChargingIslandLockscreen(it) } },
         onBack = onBack
     )
@@ -116,11 +119,13 @@ fun ChargingSettingsContent(
     rightDesign: ChargingRightDesign = ChargingRightDesign.BATTERY_PERCENTAGE,
     speedMode: ChargingSpeedMode = ChargingSpeedMode.REAL_TIME,
     showExpandedProgressBar: Boolean = true,
+    showDetails: Boolean = false,
     showOnLockscreen: Boolean,
     onLeftDesignChange: (ChargingLeftDesign) -> Unit = {},
     onRightDesignChange: (ChargingRightDesign) -> Unit = {},
     onSpeedModeChange: (ChargingSpeedMode) -> Unit = {},
     onShowExpandedProgressBarChange: (Boolean) -> Unit = {},
+    onShowDetailsChange: (Boolean) -> Unit = {},
     onShowOnLockscreenChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
@@ -316,6 +321,43 @@ fun ChargingSettingsContent(
                     Switch(
                         checked = showExpandedProgressBar,
                         onCheckedChange = onShowExpandedProgressBarChange
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Watts and time left Card
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_charging_bolt),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.width(20.dp))
+                    Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                        Text(
+                            stringResource(R.string.charging_details),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.charging_details_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = showDetails,
+                        onCheckedChange = onShowDetailsChange
                     )
                 }
             }

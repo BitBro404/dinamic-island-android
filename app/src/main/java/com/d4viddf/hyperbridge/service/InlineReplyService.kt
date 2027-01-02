@@ -201,7 +201,10 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
                     fun submit(text: String, isChoice: Boolean) {
                         if (outcome == R.string.reply_sent) return
                         message = text
-                        val sent = drafts.submit(draftKey, text) { sendReply(pendingIntent, resultKey, text, isChoice) }
+                        val sent = drafts.submit(draftKey, text) {
+                            sendReply(pendingIntent, resultKey, text, isChoice) ||
+                                currentReply(sourceKey, resultKey)?.let { sendReply(it, resultKey, text, isChoice) } == true
+                        }
                         if (text.isNotBlank()) outcome = if (sent) R.string.reply_sent else R.string.reply_failed
                     }
                     LaunchedEffect(outcome) {
@@ -356,6 +359,11 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
     private fun choicesOf(island: ActiveIsland?, resultKey: String): List<String> =
         island?.sourceSbn?.notification?.actions.orEmpty().flatMap { it.remoteInputs.orEmpty().toList() }
             .firstOrNull { it.resultKey == resultKey }?.choices.orEmpty().map { it.toString() }.filter { it.isNotBlank() }
+
+    /** The app may have updated its notification since, which cancels the intent this one had. */
+    private fun currentReply(sourceKey: String?, resultKey: String): PendingIntent? =
+        sourceKey?.let { NotificationReaderService.instance?.currentSource(it) }?.actions.orEmpty()
+            .firstOrNull { action -> action.remoteInputs.orEmpty().any { it.resultKey == resultKey } }?.actionIntent
 
     /** @return false when the app behind it no longer takes it. */
     private fun sendReply(pendingIntent: PendingIntent, resultKey: String, message: String, isChoice: Boolean): Boolean = try {

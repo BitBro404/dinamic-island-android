@@ -22,7 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** Short island with the battery of earphones or a watch when they connect. */
+/** Short island with the battery of a watch when it connects. */
 @SuppressLint("MissingPermission")
 class BluetoothIslandController(
     private val context: Context,

@@ -103,4 +103,112 @@ class CapsulePolicyTest {
         assertFalse(CapsulePolicy.isShown(enabled = true, islandsOnHyperOs = false, isUpright = true, isUnlocked = false))
         assertFalse(CapsulePolicy.isShown(enabled = false, islandsOnHyperOs = false, isUpright = true, isUnlocked = true))
     }
+
+    private val usb = Island(7, since = 10, NoticeLevel.BACKGROUND)
+
+    @Test
+    fun aPermanentNoticeWaitsBehindTheMusic() {
+        val charging = Island(8, since = 5, NoticeLevel.SYSTEM)
+        assertEquals(
+            listOf(island(8), music, island(7), weather),
+            CapsulePolicy.order(listOf(usb, charging), musicSince = 1, hasWeather = true)
+        )
+        assertEquals(listOf(island(7), weather), CapsulePolicy.order(listOf(usb), null, hasWeather = true))
+    }
+
+    @Test
+    fun aNewPermanentNoticeNeverTakesTheFront() {
+        val new = usb.copy(since = 30)
+        assertEquals(music, front(music, new))
+        assertEquals(weather, front(weather, new))
+        assertEquals(island(2), front(island(2), chat, new))
+        assertEquals(island(7), front(island(7), usb, Island(9, since = 30, NoticeLevel.BACKGROUND)))
+    }
+
+    @Test
+    fun musicThatStartsTakesTheFrontFromAPermanentNotice() {
+        assertEquals(music, front(island(7), usb, musicSince = 30))
+        assertEquals(island(7), front(island(7), usb, musicSince = 10))
+    }
+
+    private val musicFirst = listOf(
+        NoticeLevel.CALL, NoticeLevel.MUSIC, NoticeLevel.WORK, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.CHARGING,
+        NoticeLevel.BACKGROUND
+    )
+    private val charging = Island(8, since = 10, NoticeLevel.CHARGING)
+
+    private fun frontAt(now: Long, vararg islands: Island, levels: List<NoticeLevel> = musicFirst, chosen: Slot? = null, chosenAt: Long = 0) =
+        CapsulePolicy.lead(islands.toList(), 1, hasWeather = true, chosen, chosenAt, levels, now).take(2)
+
+    @Test
+    fun theUserDecidesTheOrder() {
+        assertEquals(
+            listOf(music, island(1), island(2), island(8), island(7), weather),
+            CapsulePolicy.order(listOf(usb, charging, chat, teams), musicSince = 1, hasWeather = true, musicFirst)
+        )
+    }
+
+    @Test
+    fun chargingIsBehindTheMusicAndBeforeTheWeather() {
+        assertEquals(listOf(music, island(8), island(7), weather), CapsulePolicy.order(listOf(usb, charging), 1, hasWeather = true))
+        assertEquals(listOf(island(8), weather), CapsulePolicy.order(listOf(charging), null, hasWeather = true))
+    }
+
+    @Test
+    fun whatArrivesLeadsForAMomentAndThenWaitsAsTheBubble() {
+        assertEquals(listOf(island(2), music), frontAt(10, chat))
+        assertEquals(listOf(island(2), music), frontAt(5_009, chat))
+        assertEquals(listOf(music, island(2)), frontAt(5_010, chat))
+        assertEquals("the charger too", listOf(island(8), music), frontAt(10, charging))
+        assertEquals("the newest of two", island(3), frontAt(30, chat, Island(3, since = 20, NoticeLevel.SYSTEM)).first())
+    }
+
+    @Test
+    fun nothingThatArrivesCoversACallNorDoesAPermanentNotice() {
+        assertEquals(island(5), frontAt(10, chat, Island(5, since = 1, NoticeLevel.CALL)).first())
+        assertEquals(music, frontAt(10, usb).first())
+    }
+
+    @Test
+    fun aSwipeEndsTheMomentOfWhatArrived() {
+        assertEquals(music, frontAt(30, chat, chosen = music, chosenAt = 20).first())
+        assertEquals("one that arrives later has its own", island(2), frontAt(30, chat, chosen = music, chosenAt = 5).first())
+        assertEquals(music, frontAt(9_000, chat, chosen = music, chosenAt = 5).first())
+    }
+
+    @Test
+    fun aWorkoutStaysBeforeTheMusicAndAMessageOnlyPassesBy() {
+        val workout = Island(1, since = 0, NoticeLevel.WORKOUT)
+        val message = Island(2, since = 100_000, NoticeLevel.SOCIAL)
+        val musicRaised = NoticeLevel.decodeOrder("MUSIC,TRAVEL,WORK,SOCIAL,GOOGLE,SYSTEM,CHARGING,BACKGROUND")
+        fun front(islands: List<Island>, now: Long) =
+            CapsulePolicy.lead(islands, musicSince = 50_000, hasWeather = true, chosen = null, chosenAt = 0, levels = musicRaised, now = now).first().id
+        assertEquals(1, front(listOf(workout), 60_000))
+        assertEquals(2, front(listOf(workout, message), 101_000))
+        assertEquals(1, front(listOf(workout, message), 107_000))
+    }
+
+    @Test
+    fun aNoticeGetsShortWhenItsMomentEnds() {
+        fun isShort(now: Long, level: NoticeLevel = NoticeLevel.SOCIAL) = CapsulePolicy.isShort(level, changedAt = 10_000, now = now)
+        assertEquals(false, isShort(14_999))
+        assertEquals(true, isShort(15_000))
+        listOf(NoticeLevel.CALL, NoticeLevel.TRAVEL, NoticeLevel.WORKOUT).forEach { assertEquals(it.name, false, isShort(60_000, it)) }
+        listOf(NoticeLevel.HOTSPOT, NoticeLevel.TRANSFER, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM).forEach { assertEquals(it.name, true, isShort(60_000, it)) }
+    }
+
+    @Test
+    fun countsTheMessagesOfOneApp() {
+        val waiting = listOf("whatsapp" to 3, "telegram" to 4, "whatsapp" to 0, null to 9)
+        assertEquals("a chat that does not tell counts as one", 4, CapsulePolicy.unread("whatsapp", waiting))
+        assertEquals(4, CapsulePolicy.unread("telegram", waiting))
+    }
+
+    @Test
+    fun aSideSwipeOnlyTakesAwayWhatIsOver() {
+        fun stays(level: NoticeLevel, isRunning: Boolean = false) = CapsulePolicy.stays(level, isRunning)
+        listOf(NoticeLevel.HOTSPOT, NoticeLevel.CHARGING, NoticeLevel.WORKOUT, NoticeLevel.CALL, NoticeLevel.TRAVEL).forEach { assertEquals(it.name, true, stays(it)) }
+        assertEquals("a file on its way", true, stays(NoticeLevel.TRANSFER, isRunning = true))
+        listOf(NoticeLevel.TRANSFER, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.BACKGROUND).forEach { assertEquals(it.name, false, stays(it)) }
+    }
 }

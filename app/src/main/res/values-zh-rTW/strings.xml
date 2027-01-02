@@ -92,17 +92,6 @@
     <string name="whats_new_title">%s的新功能</string>
     <string name="awesome">太棒了！</string>
     <string name="island_behavior">超級島行為</string>
-    <string name="limit_strategy">限制策略</string>
-    <string name="limit_desc">當達到 9 個超級島通知時會發生什麼事？</string>
-    <string name="mode_fcfs_title">依到達順序處理</string>
-    <string name="mode_fcfs_desc">保留前 9 個 App。在空間釋出前，系統會忽略新的 App。</string>
-    <string name="mode_recent_title">最近優先 (預設)</string>
-    <string name="mode_recent_desc">新的通知會替換掉最舊的通知。</string>
-    <string name="mode_priority_title">自訂優先順序</string>
-    <string name="mode_priority_desc">定義哪些類型（例如：電話）比較重要。</string>
-    <string name="priority_order">優先級排序</string>
-    <string name="priority_order_desc">高優先級（頂部）會替換掉低優先級（底部）。</string>
-    <string name="configure_order">設定 App 排序</string>
     <string name="global_settings">預設設定</string>
     <string name="global_settings_desc">行為、運動、行內回復與智能操作</string>
     <string name="island_appearance">超級島外觀</string>
@@ -127,8 +116,6 @@
     <string name="version_history">版本紀錄</string>
     <string name="title_0_2_0">資訊更新</string>
     <string name="title_0_1_0">快速更新</string>
-    <string name="priority_edu_title">全新：超級島控制功能</string>
-    <string name="priority_edu_desc">設定多條通知同時到達時的島狀顯示行為。</string>
     <string name="badge_new">新功能</string>
     <string name="nav_layout_title">導航設定</string>
     <string name="nav_layout_desc">選擇資訊顯示的位置</string>

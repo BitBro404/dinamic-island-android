@@ -631,7 +631,7 @@ Estado (2027-01-01): 86, 87, 88 y 90 hechas. 92 y 93 programadas e instaladas; 8
 - [x] 98. Confirmar el supuesto con una respuesta real: registrar solo app, número de mensajes y si el último es propio, nunca el texto. Si es otra cosa, replantear
 - [x] 99. Mensaje propio: sin isla, leído y fuera. Pruebas: propio, ajeno, grupo, sin remitente (98)
 - [~] 100. Medir el gasto al llegar avisos y con la pantalla apagada; corregir solo lo que salga alto
-- [~] 101. Suite, `assembleRelease`, instalación, prueba en el teléfono y quitar registros temporales (95-100)
+- [x] 101. Suite, `assembleRelease`, instalación, prueba en el teléfono y quitar registros temporales (95-100)
 
 ### Riesgos
 - Quitar un aviso propio borra también de la barra los mensajes anteriores de ese chat; siguen en la app.
@@ -652,4 +652,481 @@ Estado (2027-01-01): 869 pruebas, 0 fallos.
 ## Avisos siempre en la píldora pequeña (pedido por el usuario, 2027-01-01)
 - [x] 102. Ningún aviso se abre solo, salvo llamadas o si el usuario da un tiempo en "Se abre solo". Pruebas en `NoticeStyleTest`
 - [x] 103. Mensajes y avisos normales: icono de la app y nombre o título (`IslandContent.named`). La tarjeta conserva foto y texto. Pruebas en `IslandContentTest`
-- [~] 104. 872 pruebas, 0 fallos; instalada. Falta verla con un aviso real
+- [x] 104. 872 pruebas, 0 fallos; instalada y validada por el usuario. PR #2 fusionado (`b8039b9`)
+
+## Avisos permanentes detrás de la música y nivel por app (aprobado, 2027-01-01)
+
+### Hechos
+- Todas las islas se publican como permanentes (`setOngoing(true)`), así que esa marca no distingue el USB de un mensaje. Las propias se reconocen por su número; las de otras apps, por el aviso original (`sbn.isOngoing`).
+- "Prioridad de apps" y sus tres modos no hacen nada: `handleLimitReached` no se llama. Sale en `PrioritySettingsScreen`, `AppPriorityScreen` y una página del asistente inicial.
+- El nivel de cada app está fijo en `NoticeLevel.of`.
+
+### Diseño
+- Orden: llamadas, trabajo e IA, redes, Google, sistema, música, permanentes, clima. Los permanentes siguen al deslizar y en la burbuja.
+- Permanente: depuración USB o inalámbrica, VPN y avisos normales fijos de otras apps. No lo son: descargas, temporizadores, navegación, llamadas, carga, grabación de pantalla ni cámara o micrófono en uso.
+- Un permanente nuevo nunca quita el sitio a la música ni a lo elegido a mano.
+- "Nivel de las apps" sustituye a "Prioridad de apps": lista de las apps activadas, y para cada una Trabajo e IA, Mensajes y redes, Google o Resto. Lo no tocado usa el nivel de ahora, y se puede volver a él. Las llamadas siempre van primero.
+- Los niveles elegidos se guardan en los ajustes que ya existen y entran en la copia de seguridad. Sin cambio de esquema. El orden viejo guardado se ignora.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 105. Nivel `BACKGROUND` en `NoticeLevel` y `CapsulePolicy` (orden y elección). Pruebas: USB detrás de la música, sistema breve delante, permanente nuevo no quita lo elegido, sin música va delante del clima
+- [x] 106. Marcar como permanentes la depuración, la VPN y los avisos fijos de otras apps. Pruebas con descarga, temporizador y navegación fuera (105)
+- [x] 107. Guardar y leer el nivel elegido por app, y aplicarlo a los avisos nuevos. Pruebas: elegido, sin elegir, valor dañado, llamada siempre primero, el filtro de servicios de Google y Xiaomi no cambia
+- [x] 108. Pantalla "Nivel de las apps" en lugar de la actual; quitar los modos sin efecto, su página del asistente y el código muerto. Incluir la copia de seguridad (107)
+- [~] 109. Suite, `assembleRelease`, instalación y prueba en el teléfono con cable y música (105-108)
+
+### Riesgos
+- Al quitar una página del asistente cambian los números de las siguientes: comprobar el recorrido entero.
+- Una app que marque como fijo un aviso importante lo verá detrás de la música.
+
+### Exclusiones
+- Niveles por chat o por tipo de aviso. Con la cápsula apagada o el teléfono bloqueado, el orden lo decide HyperOS.
+- Sin dependencias ni permisos nuevos.
+
+Estado (2027-01-01): programado e instalado en `feat/app-levels`, sin commit. 877 pruebas, 0 fallos.
+- Falta que el usuario pruebe la pantalla "Nivel de las apps". El asistente inicial se revisó en el código, no se recorrió: exige borrar los datos de la app.
+
+## Las demás redes sociales se comportan como WhatsApp (aprobado, 2027-01-01)
+
+Objetivo: que los avisos de Telegram, TikTok, Facebook e Instagram sigan el mismo recorrido que los de WhatsApp.
+
+### Hechos
+- En el teléfono están Telegram, TikTok, Facebook Lite e Instagram Lite, y las cuatro publicaron avisos hoy.
+- La app distingue mensajes (`MESSAGE`) de avisos normales (`STANDARD`) por la categoría `msg` o la plantilla `MessagingStyle`. Los chats de WhatsApp las llevan; los avisos de TikTok vistos en el teléfono, ninguna.
+- Un `STANDARD` se trata distinto en cuatro puntos:
+  1. Al tocarlo, la isla no se cierra ni se quita el aviso original: eso solo lo hace `IslandTapActivity`, reservado a `MESSAGE` (`postStandardNotification`). La isla se publica sin `FLAG_AUTO_CANCEL`, así que `openIsland` tampoco la cierra.
+  2. Si la app reutiliza el mismo aviso para algo nuevo, cuenta como retoque (`IslandUpdateResolver`): no vuelve a ponerse delante.
+  3. No usa el color de mensajes (`CapsuleTint.of`).
+  4. Una respuesta escrita en la barra no cierra la isla: `isOwnReply` exige `MESSAGE` y `MessagingStyle`.
+- `isMessagingEvent` tiene una excepción fija solo para WhatsApp (`WHATSAPP_PACKAGES`).
+- La clave `android.remoteInputHistory` existe con valor nulo en avisos sin responder: hay que mirar que tenga contenido, no que exista.
+
+### Supuestos por comprobar
+- Forma de los avisos de Facebook Lite, Instagram Lite y Telegram: no había ninguno visible al analizar.
+- Que las cuatro estén activadas en la app. `enableKnownAppsOnce` las activó una sola vez; si se apagaron después, siguen apagadas.
+
+### Diseño
+- Un aviso normal de una app de nivel "Mensajes y redes" se trata como `MESSAGE`, salvo si es permanente o resumen de grupo. Se decide en `detectNotificationType`, así que los cuatro puntos se corrigen a la vez.
+- Cuenta el nivel de fábrica, no el que elija el usuario: mover una app de nivel cambia su orden, no su forma.
+- Una respuesta con historial no vacío cierra la isla aunque la app no use `MessagingStyle`.
+
+### Tareas
+- [x] 110. Función pura en `NoticeLevel` y su uso en `detectNotificationType`. Pruebas: las cuatro apps y WhatsApp sí; permanente, resumen de grupo y app de otro nivel no
+- [x] 111. `isOwnReply` con historial no vacío sin `MessagingStyle`. Pruebas: vacío o nulo no cierra, con contenido sí, WhatsApp igual que ahora (110)
+- [x] 112. Registro temporal con `Log.w` (app, tipo y resultado, nunca texto) para ver en el teléfono qué pasa con un aviso real de cada app; corregir lo que salga y retirarlo (110, 111)
+- [~] 113. Suite, `assembleRelease`, instalación y prueba en el teléfono (112)
+  Visto 2027-01-01: mensajes reales de WhatsApp, Facebook e Instagram salen en la isla. Falta un mensaje de Telegram y otro de TikTok.
+
+### Criterios de aceptación
+- Un aviso de cada app sale en la píldora pequeña con su icono y nombre, vuelve delante si llega otro y se cierra al tocarlo.
+- WhatsApp se comporta igual que ahora.
+
+### Riesgos
+- Los videos recomendados de TikTok y las sugerencias de Facebook también contarán como mensajes: mismo color y orden que un chat.
+- Afecta también a X, Snapchat, LinkedIn, Discord, Reddit y Pinterest, que son del mismo nivel.
+- Un traductor propio que apunte a avisos `STANDARD` de estas apps dejaría de aplicarse.
+
+### Exclusiones
+- Separar mensajes directos de publicidad dentro de una misma app. Sin dependencias, permisos ni cambios de esquema.
+
+Verificación: `testDebugUnitTest`, `assembleRelease` y un aviso real por app. Siguiente paso: un mensaje real de Telegram y otro de TikTok (113); el registro temporal ya se retiró.
+
+## Filtrar la publicidad de las redes (aprobado, 2027-01-01)
+
+Objetivo: que la isla muestre lo personal de las redes y deje en la barra lo promocional.
+
+### Hechos (canales leídos en el teléfono)
+- TikTok, Facebook Lite e Instagram Lite separan sus avisos por canal, con identificadores fijos. Instagram les añade `__device__` y un código; Facebook, `_SV`; TikTok, `_associated_N`. Se comparan por el principio.
+- El nombre visible del canal cambia con el idioma, así que no sirve para filtrar.
+- Instagram publica un aviso del canal `badging` cerca de varios de sus mensajes directos, y Facebook uno de `110_foreground_service`. No son mensajes.
+- Telegram no tiene canales de publicidad: se queda fuera del filtro.
+
+### Diseño
+- Lista de canales promocionales por app. Lo que no esté en ella se muestra: un canal nuevo o desconocido nunca hace perder un mensaje.
+  - TikTok: `recommend_video_push`, `follow_new_video_push`, `live_push`, `audio_live_notify`.
+  - Facebook: `pymk`, `video`, `marketplace`, `memories`, `pages_you_follow`, `updates_from_friends`, `events`, `birthday`, `stages`, `community_wellness`, `DATING`, `reminders`, `badge_stale_notif`, `110_foreground_service`.
+  - Instagram: `ads`, `product_announcement`, `shopping`, `live_videos`, `igtv_video`, `first_posts`, `view_counts`, `reminders`, `badging`, `silent_badging`, `silent_tray_mobility`, `missed_notifications`, `fblite_media_upload`.
+- Siguen saliendo: mensajes y solicitudes, llamadas, comentarios, menciones, etiquetas, me gusta, seguidores, solicitudes de amistad, grupos y los canales "otros".
+- Lo filtrado no crea isla y el aviso original se queda en la barra, sin tocar.
+- Un interruptor "Ocultar publicidad de las redes" en "Nivel de las apps", encendido de fábrica. Se guarda en los ajustes que ya existen y entra en la copia de seguridad. Sin cambio de esquema.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 114. Función pura con las listas. Pruebas: cada canal promocional fuera; mensajes, comentarios, canal desconocido, canal nulo y otras apps dentro; un canal parecido (`video` frente a `video_call`) no se confunde (113)
+- [x] 115. Ajuste y su uso en `processStandardNotification`, antes de crear la isla y de quitar el original. Pruebas: encendido de fábrica, apagado, valor dañado (114)
+- [x] 116. Interruptor en `AppLevelsScreen` con textos en `values` y `values-es-rES`; copia de seguridad (115)
+- [~] 117. Suite, `assembleRelease`, instalación y prueba: un video recomendado de TikTok no sale y un mensaje directo sí (116)
+  Visto: TikTok `follow_new_video_push`, Facebook `updates_from_friends` e Instagram `badging` no salen; los mensajes de Facebook e Instagram sí. Falta un mensaje directo de TikTok.
+
+### Riesgos
+- Si una app cambia el identificador de un canal, su publicidad vuelve a salir. No se pierden mensajes.
+- El canal `other` de TikTok y Facebook mezcla cosas: se muestra, así que algo de publicidad puede colarse.
+
+### Exclusiones
+- Elegir canal por canal, otras redes (X, Snapchat, LinkedIn, Discord, Reddit, Pinterest) y quitar los avisos de la barra. Sin dependencias ni permisos nuevos.
+
+Estado: programado en `SocialAds` e instalado. 885 pruebas, 0 fallos. Siguiente paso: un mensaje directo real de TikTok (117).
+
+## Contador de mensajes y menos gasto de la onda (aprobado, 2027-01-01)
+
+### Hechos
+- WhatsApp manda en cada chat la lista de mensajes pendientes (`EXTRA_MESSAGES`): 3, 1 y 2 en los tres chats vistos. La app ya la lee en `extractMessageContent`, con quién escribió cada uno.
+- `conversationUnreadMessageCount` vale 0 en WhatsApp: no sirve.
+- Con la pantalla apagada y música sonando, `Wave` no dibuja, pero su bucle sigue despertando cada 150 ms y el medidor de sonido (`Visualizer`) sigue encendido.
+- Con la pantalla encendida, la onda gasta 1060-1450 ms de procesador cada 10 s; la meta era 850. Cada fotograma cuesta lo mismo dibuje lo que dibuje, así que solo ayuda dibujar menos veces.
+- X, Snapchat, LinkedIn, Discord, Reddit y Pinterest no están instaladas en el teléfono: no se pueden leer sus canales ni probar un filtro.
+
+### Diseño
+- Contador: mensajes seguidos de otras personas al final de la conversación, desde la última respuesta propia. Se ve desde 2: "Ana · 3". Si el nombre no cabe, se corta el nombre, nunca el número. Las apps que no mandan la lista se quedan como ahora.
+- Onda: con la pantalla apagada o en ahorro de energía se suelta el medidor y se espera sin despertar cada 150 ms. Con la pantalla encendida, el paso de la píldora pasa de 150 a 250 ms (unos 4 dibujos por segundo). La tarjeta grande no cambia.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 118. Contar los mensajes pendientes, función pura. Pruebas: varios de otros, respuesta propia en medio, uno solo, lista vacía, mensajes sin autor (112)
+- [x] 119. Llevar el número a la isla y dibujarlo en la píldora, también con nombre largo. Pruebas en `IslandContentTest` (118)
+- [x] 120. Onda: soltar el medidor y dejar de despertar con la pantalla apagada; paso de 250 ms en la píldora
+- [~] 121. Medir 10 s con pantalla encendida y 30 s apagada, antes y después. Suite, `assembleRelease`, instalación y prueba (119, 120)
+  Falta medir con música sonando, ver el contador en pantalla y repetir el toque en Instagram con el enlace cancelado.
+
+### Criterios de aceptación
+- Tres mensajes seguidos de un chat muestran "nombre · 3"; al responder, la cuenta empieza de nuevo.
+- Onda en píldora: 850 ms o menos cada 10 s. Pantalla apagada: sin despertares de la onda y medidor apagado. Al encenderla, la onda vuelve sola.
+
+### Riesgos
+- A 250 ms la onda se verá menos fluida. Si no gusta, se vuelve a 150 ms y no se alcanza la meta.
+- Una app que mande también mensajes ya leídos mostraría un número mayor. Se comprueba con Telegram.
+
+### Exclusiones
+- Filtro de publicidad para las seis redes no instaladas. Sin dependencias, permisos ni cambios de esquema.
+
+Fallo encontrado (2027-01-01 20:19): tocar un aviso de Instagram no abría la app.
+- Causa: Instagram vuelve a publicar el mismo aviso 1,2 s después en el canal `badging` y cancela el enlace anterior (`PendingIntent canceled`). La isla guardaba el viejo.
+- Solución: si el enlace ya no vale, `openSource` usa el del aviso actual y, si no, abre la app. Lo mismo al responder (`currentReply`).
+
+## Carga fija y pantalla de prioridades (aprobado 2027-01-01, diseño de carga B)
+
+### Hechos
+- El clima no gana a la carga: ya es el último en `CapsulePolicy.order`. `ChargingIslandController` retira la tarjeta a los 6 s de enchufar (`VISIBLE_MS`) y, sin nada más que mostrar, queda el clima.
+- Visto en el teléfono: cargando por USB, con la tarjeta de carga encendida en los ajustes, la píldora mostraba la depuración USB y no la carga.
+- El orden está fijo en el código: llamadas, trabajo e IA, mensajes y redes, Google, resto, música, permanentes y clima. "Nivel de las apps" solo cambia de grupo una app, no el orden de los grupos.
+- La tarjeta de carga cuenta ahora como "Resto".
+
+### Supuesto
+- "Tarjetas" son los grupos que compiten por la píldora, no las tarjetas propias del usuario.
+
+### Diseño
+- Regla de llegada (pedida por el usuario): lo que llega pasa delante 6 s, también si su grupo está por debajo, y lo que había queda en la burbuja. Después manda el orden elegido y lo nuevo pasa a la burbuja. Nunca pasa por delante de una llamada. Los permanentes no la usan. Un aviso que se repite sin novedad tampoco.
+- Carga: nuevo grupo `CHARGING`, que usa la misma regla al enchufar y se queda en su puesto hasta desenchufar. Pasados los 6 s no se consulta cada 5 s: se actualiza con los avisos de batería del sistema.
+- Cada cosa es una tarjeta aparte y se recorre deslizando a izquierda o derecha, como ahora.
+- Diseño de la carga en la cápsula: aviso de cargando y círculo de progreso. Propuestas: A icono y círculo; B "Cargando" y círculo; C icono, porcentaje y círculo. Vatios y tiempo restante, en un ajuste apagado de fábrica. Sin ellos solo se redibuja cuando cambia el porcentaje o el estado.
+- Solo con la cápsula propia visible. Apagada u oculta (apaisado, bloqueo), la carga sigue durando 6 s y no se pasa a la isla de HyperOS.
+- Orden de fábrica: llamadas, trabajo e IA, mensajes y redes, Google, resto, música, carga, permanentes, clima.
+- "Nivel de las apps" pasa a llamarse "Prioridades": arriba, la lista de grupos con botones de subir y bajar y "Restablecer"; debajo, las apps como ahora.
+- Llamadas fijas al principio y clima fijo al final: el clima está siempre, así que por encima de otro grupo lo taparía para siempre.
+- Un grupo por encima de la música le quita el sitio; por debajo, se ve deslizando. Los permanentes siguen sin interrumpir lo que el usuario eligió al deslizar.
+- El orden se guarda como texto en los ajustes existentes (sin cambio de esquema) y entra en la copia de seguridad con las prioridades. Un grupo desconocido se ignora; uno que falta vuelve a su sitio de fábrica.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 122. `NoticeLevel`: grupos `MUSIC` y `CHARGING`, orden de fábrica, leer y guardar el orden. Pruebas: vacío, dañado, repetido, grupo que falta, llamadas y clima fijos
+- [x] 123. `CapsulePolicy.order` y `lead` con el orden elegido y la regla de llegada. Pruebas: las actuales con el orden de fábrica; mensaje nuevo sobre música 6 s y luego burbuja; llamada nunca tapada; carga sobre clima y permanentes; elección al deslizar (122)
+- [x] 124. Carga: quedarse tras los 6 s, sin consulta periódica, y no pasar a HyperOS. Diseño elegido y ajuste de vatios y tiempo, apagado de fábrica. Pruebas de `ChargingAnnouncement` y del nivel (122)
+- [x] 125. Ajuste `NOTICE_ORDER`, su uso en el servicio y en `BackupManager` e `ImportPreviewScreen`. Pruebas en `AppPreferencesCacheTest` (122)
+- [x] 126. Lista en `AppLevelsScreen`, textos en `values` y `values-es-rES`, nombre nuevo en el menú (125)
+- [~] 127. Suite, `assembleRelease`, instalación y prueba con el cargador (123-126)
+
+### Criterios de aceptación
+- Enchufado y sin otra cosa, la píldora muestra la carga hasta desenchufar; luego vuelve el clima.
+- Cambiar el orden se nota al momento en la píldora y se conserva al reiniciar la app.
+- Sin tocar nada, el resto del orden queda como ahora.
+
+### Riesgos
+- Varios mensajes seguidos mantienen los mensajes delante, porque cada uno cuenta sus 6 s.
+- Con vatios y tiempo encendidos, más gasto mientras carga.
+
+### Exclusiones
+- Arrastrar para ordenar, cambiar la pantalla de carga de HyperOS, ordenar avisos dentro de un grupo y ordenar las tarjetas propias. Sin dependencias ni permisos nuevos.
+
+Verificación: `testDebugUnitTest`, `assembleRelease` y prueba en el teléfono. Estado: programado e instalado. 895 pruebas, 0 fallos. Visto en el teléfono: "Cargando" y círculo se quedan en la píldora pasados los 6 s. Siguiente paso: probar un mensaje con música, desenchufar y cambiar el orden en la pantalla.
+
+## Acciones inteligentes: pagos, redes, rutas y viajes (aprobado y programado, 2027-01-01)
+
+### Hechos (prueba desechable del detector actual con textos típicos de Colombia)
+- "Compra por $120.000 … tarjeta *4521. Clave dinámica 839201" ofrece copiar **4521**. "Enviaste $ 45000 … Tu clave es secreta" ofrece copiar **45000**.
+- Guías de Servientrega y Coordinadora ofrecen "Llamar". "Mi cuenta es 3001234567" también.
+- "Placa ABC123" ofrece "Cómo llegar" (la toma por la plaza catalana `plaça`).
+- "Carrera 15 # 93-60", "Cra", "Kr", "Cl", "Diagonal" y "Transversal" no se reconocen. "Calle 100 # 19-61" sí.
+- `detectNotificationType` da por ruta cualquier aviso de un paquete con `maps` o `waze`: también los canales "Me gusta", "Tu área" o "Novedades de Maps". La ruta de verdad usa "Navegación GPS".
+- Pagos: solo se reconoce el canal de compras de Google Wallet. Nequi (canal `Clevertap-Nequi`) sale como un aviso normal.
+- "Llega en 12 min" no se aprovecha. inDrive tiene canales de estado del viaje (`01_order_state`, `02_order_state_updating`).
+- Instaladas: Maps, Wallet, Nequi, inDrive, Chrome, WhatsApp, Telegram, TikTok, Facebook Lite, Instagram Lite. No: Rappi, Uber, DiDi, Waze.
+
+### Supuestos
+- "Identificar correctamente las redes" es distinguir mensaje, me gusta, comentario y seguidor, y no ofrecer botones equivocados.
+- "Previo permiso" es un interruptor por app, apagado de fábrica. Solo se leen los avisos que la app ya manda, nunca la ubicación.
+
+### Diseño
+- Códigos: nunca un importe ni los dígitos de una tarjeta; gana el número que va junto a la palabra clave.
+- Pagos: los avisos con importe de una lista de apps de pago muestran el importe en la píldora y el detalle en la tarjeta. Bloqueado el teléfono, no se ve el importe. Solo de esas apps: un SMS, correo o chat que diga "recibiste $50.000" nunca se presenta como pago, porque es un engaño habitual. Solo informan de algo que ya pasó (aclarado por el usuario): sin botones de pagar, aprobar ni repetir; tocarlos abre la app.
+- Redes: el tipo sale del canal del aviso, con los canales ya leídos para `SocialAds`. Mensaje, como ahora; me gusta, comentario y seguidor añaden su icono junto al nombre. Un canal desconocido se queda como ahora.
+- Rutas: un aviso de Maps o Waze solo es ruta si es de categoría navegación o permanente.
+- Viajes y pedidos: con el permiso de la app, el aviso que trae un tiempo de llegada muestra los minutos en la píldora y el estado en la tarjeta, y se queda mientras la app mantenga su aviso. Sirve también para webs que avisen por Chrome. Una web que no manda avisos no se puede seguir.
+- Nuevo grupo "Rutas y viajes" en Prioridades, detrás de las llamadas.
+- Direcciones de Colombia (carrera, cra, kr, cl, diagonal, transversal, con # o No.). "Placa" deja de ser una plaza salvo escrita `plaça`.
+- Guías: Servientrega, Interrapidísimo, Coordinadora y Envía ofrecen "Rastrear paquete", nunca "Llamar". Se abre la página oficial si su enlace se comprueba; si no, el rastreador general.
+- El botón de enlace dice a dónde va: "Abrir rappi.com".
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 128. Códigos, teléfonos y "Placa": corregir los casos de arriba. Pruebas: cada texto de Hechos, más los que ya pasan
+- [x] 129. Direcciones de Colombia y guías de envío; comprobar los enlaces oficiales. Pruebas por formato
+- [x] 130. Rutas de Maps y Waze solo cuando lo son. Pruebas: navegación, permanente, "Me gusta", "Tu área"
+- [x] 131. Pagos de las apps de la lista, empezando por Nequi. Pruebas: recibido, enviado, rechazado, promoción con importe, mismo texto desde WhatsApp y Gmail
+- [x] 132. Tipo de aviso de las redes por canal y su icono. Pruebas: cada tipo, canal desconocido (las de `SocialAds`, sin cambios)
+- [x] 133. Lector de tiempo de llegada, función pura. Pruebas: "en 12 min", "1 h 5 min", "llega a las 8:40", sin tiempo, "oferta por 30 min"
+- [x] 134. Tarjeta de viaje, grupo nuevo en Prioridades y permiso por app apagado de fábrica. Pruebas: sin permiso, con permiso, fin del viaje, orden guardado antes (130, 133)
+- [x] 135. Botón de enlace con el dominio. Pruebas: dominio largo, `www`, dominio engañoso como `rappi.com.pago.xyz`
+- [~] 136. Suite, `assembleRelease`, instalación y avisos reales de Maps, Nequi e inDrive (128-135)
+
+### Criterios de aceptación
+- Ningún texto de Hechos ofrece un botón equivocado.
+- Sin permiso, una app de viajes se comporta como ahora.
+- Ningún importe se ve con el teléfono bloqueado, se guarda ni se registra.
+
+### Riesgos
+- Los textos de Nequi, inDrive y Rappi no se han visto: el lector se ajustará con avisos reales. Rappi, Uber, DiDi y Waze no se pueden probar en este teléfono.
+- Si una app cambia sus canales o frases, su aviso vuelve a salir como uno normal.
+
+### Exclusiones
+- Iniciar o aprobar pagos, leer la ubicación o la pantalla, mapa dibujado en la cápsula y avisos de bancos por SMS. Sin dependencias, permisos de Android ni cambios de esquema.
+
+### Resultado
+- No se encontró un enlace oficial por guía para Servientrega, Interrapidísimo, Coordinadora ni Envía: las cuatro abren el rastreador general.
+- El permiso está en Acciones inteligentes, "Rutas y viajes", y no depende del interruptor general. Si "Navegación" está apagada para una app, sus viajes salen como avisos normales.
+- Me gusta, comentario y seguidor: canales de TikTok, Instagram y Facebook leídos en el teléfono. Facebook no tiene canal de me gusta.
+- Falta ver avisos reales de Maps, Nequi, inDrive y de cada tipo de red.
+
+Siguiente paso: avisos reales del usuario.
+
+## Recordatorio de pendientes y más billeteras (aprobado y programado, 2027-01-01)
+
+### Hechos
+- Nombres de paquete comprobados en Google Play: Nu `com.nu.production`, DaviPlata `com.davivienda.daviplataapp`, Mercado Pago `com.mercadopago.wallet`, PayPal `com.paypal.android.p2pmobile`, dale! `com.avalsolucionesdigitalessa.dale_app_embedded`, Lulo `co.com.lulobank.production`.
+- Instaladas: Nequi, DaviPlata y Google Wallet. Nu no está instalada.
+- `PaymentNotice.isMovement` ya decide por una lista de apps y por el texto.
+- `NotificationReaderService` tiene la lista de avisos vivos; un aviso abierto, respondido o descartado deja de estar en ella.
+- `BriefIsland` enseña una píldora silenciosa de 6 s y se retira sola. Hoy no abre nada al tocarla.
+- No molestar: ya se consulta el del sistema y el propio de la app antes de mostrar un aviso.
+
+### Decisiones del usuario
+- Pagos: solo Nequi, Nu, Wallet y apps parecidas. Se descarta la app del banco (Davivienda y demás bancos tradicionales).
+- Recordatorio: el comportamiento propuesto.
+
+### Diseño
+- Pagos: la lista pasa a Nequi, Nu, DaviPlata, dale!, Lulo, Mercado Pago y PayPal, con las mismas reglas: solo informar, sin importe con el teléfono bloqueado, publicidad fuera.
+- Pendiente: mensaje (de chat o red social, sin publicidad, me gusta, comentarios ni seguidores) o llamada perdida que sigue en la barra. Los resúmenes de grupo no cuentan.
+- Cada pendiente se recuerda al pasar el intervalo desde que llegó y luego en cada intervalo, 3 veces como mucho. Un mensaje nuevo del mismo chat empieza de cero.
+- Uno: icono de la app y nombre. Varios: campana y "3 pendientes", con los nombres en la tarjeta. Tocar abre el más reciente.
+- Solo con la pantalla encendida y desbloqueada. Si el tiempo pasó con ella apagada, se muestra una vez al desbloquear. Sin alarmas: la espera se cancela al apagar la pantalla o al no quedar pendientes.
+- Se calla con No molestar, durante una llamada o una ruta, y en horizontal.
+- Ajustes: interruptor "Recordar pendientes", apagado de fábrica, e intervalo de 5, 15 o 30 minutos.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 137. Ampliar la lista de billeteras. Pruebas: cada app, la del banco fuera, la publicidad fuera
+- [x] 138. Regla de qué se recuerda y cuándo, función pura. Pruebas: intervalo, máximo de 3, mensaje nuevo, leído, varios, me gusta, publicidad, llamada perdida
+- [x] 139. Píldora del recordatorio y apertura al tocarla; espera ligada a la pantalla y a los pendientes (138)
+- [x] 140. Ajustes del recordatorio y su copia de seguridad. Pruebas: apagado de fábrica, valor dañado (138)
+- [~] 141. Suite, `assembleRelease`, instalación y prueba real con un mensaje sin abrir (137-140)
+
+### Criterios de aceptación
+- Apagado, no hay ninguna espera activa.
+- Un aviso leído o descartado no se vuelve a recordar.
+- Nunca suena ni vibra, ni enciende la pantalla.
+
+### Riesgos
+- Si "quitar el aviso original" está activo para una app, sus mensajes no están en la barra y no se pueden recordar.
+- Si Android reinicia el servicio, la cuenta de 3 empieza otra vez.
+- No se han visto textos reales de ninguna de las billeteras; solo se pueden probar Nequi, DaviPlata y Wallet.
+
+### Exclusiones
+- Sonido, vibración, pantalla apagada, intervalo libre y elegir apps una a una. Sin dependencias, permisos de Android ni cambios de esquema.
+
+### Resultado
+- Ajuste en Ajustes globales, "Recordar pendientes". La copia de seguridad ya guarda todos los ajustes, no hizo falta tocarla.
+- Si todos los pendientes se leen durante la espera, esta despierta una vez, ve que no queda nada y termina.
+- Falta la prueba real: un mensaje sin abrir, una llamada perdida, y varios a la vez.
+
+Siguiente paso: prueba real del usuario.
+
+## openGym por encima de la música y app más ligera, y transferencias de archivos (aprobado, 2027-01-01)
+
+### Hechos
+- El aviso de openGym llega como temporizador. Hoy es del grupo "Resto": va delante de la música solo si el usuario no subió la música en Prioridades.
+- La píldora cerrada enseña icono y reloj. El ejercicio va en el título de la tarjeta, en una sola línea (`OpenGym.title`).
+- Texto durante el descanso: "Up next: ejercicio, serie · peso". Durante la serie, el título es el ejercicio.
+- Medido el 2027-01-01, pantalla encendida, cargando, sin música y con la app abierta detrás: 90 ms de procesador en 20 s (0,45 % de un núcleo) y 121-126 MB de memoria (PSS). Hay 200 imágenes que suman 17,6 MB.
+- El reloj de la cápsula despierta una vez por segundo y solo con la cápsula a la vista. Con la pantalla apagada la cápsula se retira.
+- Candidatos vistos en el código, sin medir por separado: repaso completo de los avisos cada 60 s con la pantalla encendida; lectura de todos los avisos cada segundo mientras hay una isla de medios; iconos de apps a 192 px guardados sin límite (`CapsuleIslands.apps`).
+
+### Supuestos
+- "Si no estoy en la app" pide verlo fuera de openGym. Dentro de openGym la píldora también seguirá: ocultarla obligaría a vigilar qué app está abierta, con gasto continuo y peor privacidad.
+
+### Diseño
+- Nuevo grupo "Entrenamiento" en Prioridades, tras llamadas y rutas, y por delante de mensajes y música. Un orden ya guardado lo recibe en ese sitio. Un mensaje nuevo sale 6 s delante y luego vuelve el ejercicio.
+- Píldora cerrada: ejercicio a la izquierda, reloj a la derecha; se corta si es largo.
+- Tarjeta: ejercicio, debajo serie y peso, reloj grande y barra del descanso, con los botones actuales.
+- Fin del descanso: la última serie anunciada ("Press · 80 kg × 8"); sin ella, "Siguiente serie". Se olvida al acabar el entrenamiento.
+- Si el texto no tiene la forma esperada se enseña entero, como ahora.
+- Ligereza: medir antes, cambiar solo lo que la medida señale y medir después con el mismo guion. Un cambio sin mejora medible se deshace.
+- Base visual: los estilos actuales de la app y los dibujos enseñados.
+
+### Tareas
+- [x] 142. Separar ejercicio, serie y peso de los textos de openGym, función pura. Pruebas: descanso, serie, pausa, coma en el nombre, otro idioma, texto inesperado
+- [x] 143. Grupo "Entrenamiento". Pruebas: delante de la música aunque se hubiera subido, orden guardado antes, mensaje 6 s delante, llamada primero
+- [x] 144. Píldora cerrada y tarjeta (142)
+- [x] 145. Fin del descanso con la serie que sigue (142). Pruebas: sin serie anterior, entrenamiento terminado
+- [~] 146. Guion de medida de un minuto: reposo, música, descanso de openGym y avisos seguidos; procesador por hilo y memoria, app cerrada
+- [~] 147. Aligerar: repaso de 60 s, lectura por segundo de los medios, tamaño y límite de los iconos, y soltar imágenes cuando Android pida memoria. Solo lo que 146 justifique
+- [~] 148. Suite, `assembleRelease`, instalación y medida de antes y después (142-147)
+- [ ] 149. Prueba real con un entrenamiento y música (usuario)
+
+### Criterios de aceptación
+- Con música y un entrenamiento, el ejercicio queda delante y la música en la burbuja o al deslizar.
+- Reposo: no más de 90 ms en 20 s. Descanso de openGym: no más de 200 ms en 20 s. Memoria con la app cerrada: menor que la medida de 146.
+- Ninguna función se quita ni cambia por ahorrar.
+
+### Riesgos
+- Las metas de consumo son propuestas: la de openGym no tiene medida previa. Si no se llega, se informa con el dato.
+- Quitar de más el repaso de 60 s dejaría islas colgadas; se conserva donde HyperOS dibuja la isla.
+- Si openGym cambia sus textos, la tarjeta vuelve a la línea única.
+
+### Exclusiones
+- Animaciones del ejercicio, progreso semanal, resumen final y ocultar la píldora dentro de openGym. Sin dependencias, permisos ni cambios de esquema.
+
+### Transferencias de archivos (añadidas y aprobadas por el usuario)
+- Hechos: Bluetooth (`com.android.bluetooth`) y Xiaomi Share (`com.miui.mishare.connectivity`) no tienen icono en el menú, así que no se pueden activar en la lista. Quick Share es `com.google.android.gms`. Canales leídos en el teléfono: `opp_notification_channel`, `mishare_files_notification` (y `_low_priority`), `nearby_sharing_file`, `nearby_sharing_alert`.
+- Diseño: se reconocen por app y canal, con un interruptor propio. Con progreso, círculo y barra; sin él, el texto del aviso. Al terminar, marca verde o aviso en rojo unos segundos. Aceptar o rechazar se hace en la ventana de Android, nunca desde la isla. Grupo "Transferencias", tras el entrenamiento y por delante de la música.
+- Si Xiaomi Share trae su propia isla, no se duplica.
+- [x] 150. Reconocer la transferencia, su sentido y su final, función pura. Pruebas: cada canal, otro canal de la misma app, sentido, éxito, fallo, petición entrante
+- [x] 151. Píldora, tarjeta sin botón de aceptar y grupo en Prioridades (150)
+- [x] 152. Interruptor. Pruebas: apagado no llega nada, las demás apps no cambian
+- [ ] 153. Prueba real por Bluetooth, Quick Share y Xiaomi Share (usuario)
+
+### Estado (2027-01-01)
+- 921 pruebas, 0 fallos; `assembleRelease` correcto e instalada.
+- 146/148: con la cápsula activa, app cerrada, pantalla encendida, USB y sin música: 90 ms en 45 s (40 ms por 20 s) y 79 MB de PSS. No hay medida anterior en las mismas condiciones (la de 90 ms/20 s y 121-126 MB era con la app abierta detrás). Falta medir un descanso de openGym. El `force-stop` usado para medir apagó la accesibilidad, y Xiaomi no deja reactivarla por adb. No volver a usar `force-stop`.
+- 147: único cambio, los iconos de apps guardados por la cápsula pasan de no tener límite a 12 (147 KB cada uno). Descartados tras leer el código: el repaso de 60 s no redibuja nada con la cápsula activa; la lectura por segundo de los medios solo corre con traductores propios; los iconos de la lista de apps ya tienen tope de 144 px. No se añadió la limpieza al pedir memoria Android.
+- Las transferencias solo reconocen el final y el sentido en español e inglés.
+
+Accesibilidad reactivada por el usuario y comprobada. Siguiente paso: pruebas reales 149 y 153.
+
+## Bluetooth sin música y hotspot en la isla (aprobado, 2027-01-01)
+
+### Hechos
+- Las transferencias por Bluetooth ya están programadas (150-152), sin probar con un envío real.
+- `BluetoothIslandController` saca una isla con la batería al conectar audífonos o reloj, si su interruptor está activo.
+- El hotspot solo tiene hoy un aviso breve de encendido o apagado, apagado de fábrica (`SystemToggle.HOTSPOT`), que usa la difusión `WIFI_AP_STATE_CHANGED`.
+- El teléfono tiene un canal de Android para el hotspot (`android` / `HOTSPOT_NOTIFICATION`). No se ha visto su aviso: falta saber si dice cuántos equipos hay.
+- La lista de equipos conectados pide un permiso de sistema que una app normal no puede tener. El aviso es la única vía encontrada sin Shizuku, que no está instalado.
+- El tráfico se puede pedir con `TrafficStats`, por interfaz (`softap0`, `ap0`) o total de datos móviles. Falta comprobar cuál responde en este teléfono.
+
+### Diseño
+- Bluetooth: conectar audífonos ya no saca isla; al sonar algo sale la de música. El reloj sigue igual con su interruptor. El panel sigue mostrando la batería de ambos.
+- Hotspot, píldora cerrada: a la izquierda descarga y carga; a la derecha, icono y número de equipos. Tarjeta: los mismos datos en grande y total de la sesión. Al tocar se abren los ajustes del hotspot.
+- Descarga es lo que reciben los equipos conectados; carga, lo que envían.
+- Ajuste "Hotspot": interruptor y elección entre kbps y Mbps.
+- Grupo propio "Hotspot" en Prioridades, detrás de la música; se puede mover.
+- La velocidad se lee cada 2 s solo con la pantalla encendida, el hotspot activo y el dato a la vista. No se publica un aviso por lectura: la cápsula la lee directamente.
+- Solo en la cápsula propia.
+- Sin número fiable de equipos, se enseña el icono sin número. Nunca un cero inventado.
+
+### Tareas
+- [x] 154. Comprobar con el hotspot encendido y un equipo conectado: texto del aviso, interfaz y si `TrafficStats` responde a la app. Decide 156 y 157
+- [x] 155. Audífonos sin isla de conexión. Pruebas: audio no, reloj sí, panel con ambos
+- [x] 156. Velocidad: cálculo, unidades y sentido. Pruebas: kbps, Mbps, primera lectura, contador que vuelve a cero, dato no disponible (154)
+- [x] 157. Número de equipos desde el aviso. Pruebas: ninguno, uno, varios, texto sin número (154)
+- [x] 158. Píldora, tarjeta, grupo y ajuste (156, 157). Pruebas: orden guardado antes, interruptor apagado, unidad guardada
+- [x] 159. Suite, `assembleRelease`, instalación y medida de consumo con el hotspot activo (155-158)
+- [ ] 160. Prueba real con audífonos y hotspot (usuario)
+
+### Criterios de aceptación
+- Conectar audífonos no saca isla; la música sí.
+- La píldora del hotspot aparece al encenderlo y se va al apagarlo.
+- Con el hotspot apagado, la pantalla apagada o el dato oculto, no hay lecturas.
+
+### Riesgos
+- Si `TrafficStats` no da la interfaz del hotspot, el total móvil incluye lo que gasta el propio teléfono. Se avisaría al usuario y decidiría.
+- Si el aviso no dice cuántos equipos hay, el número no sería posible sin Shizuku.
+- Conviene medir antes la cápsula sin el hotspot (146): hoy está apagada.
+
+### Exclusiones
+- Encender o apagar el hotspot, nombres de los equipos y límites de datos. Sin dependencias, permisos ni cambios de esquema.
+
+### Estado (2027-01-01)
+- Comprobado en el teléfono: el aviso dice "1 dispositivo conectado…", la interfaz es `ap0` y `TrafficStats` responde a la app. Con tráfico de prueba desde el PC la píldora marca la velocidad.
+- 927 pruebas, 0 fallos; instalada; accesibilidad intacta; 0 cierres.
+- Consumo con el hotspot en la píldora: unos 130 ms cada 15 s (0,9 % de un núcleo), frente a unos 30 ms sin él. Buscar la interfaz una sola vez no cambió la medida de forma apreciable.
+- Sin comprobar: tarjeta abierta, ajuste de unidad, dos o más equipos, apagar el hotspot y audífonos.
+
+Siguiente paso: prueba real 160 (usuario), junto con 149 y 153.
+
+## Píldora que se contrae a los 5 segundos (aprobado, 2027-01-01)
+
+### Hechos
+- La cápsula ya tiene dos anchos: el normal (`width`, 36 % de fábrica) y el de avisos con texto (`wideWidth` o normal + 14, hasta 52 %). Hoy un aviso con texto queda ancho todo el tiempo (`CapsuleIsland.isWide`).
+- `CapsuleWindow` usa el mismo cálculo para la franja que recibe los toques: tiene que contraerse a la vez.
+- Un aviso nuevo sale delante 6 s (`CapsulePolicy.ARRIVAL_MS`) y luego vuelve a su sitio.
+- `CapsuleIsland.since` marca cuándo llegó lo nuevo. Los avisos que solo avanzan (reloj, progreso) y el hotspot no lo cambian.
+- Hoy el número de mensajes es el de un chat (`EXTRA_UNREAD`), no el de la app.
+- El pago abre su tarjeta 5 s y queda cerrado otros 3 s. `PaymentNotice.approved` distingue aprobado de lo demás, pero lo demás no siempre es un fallo.
+- La personalización por lados (`SidesStyle`) ya decide por su cuenta si hace falta el ancho grande.
+
+### Diseño
+- Ancha 5 s desde que llega algo nuevo; luego, ancho normal y contenido corto. El turno delante baja de 6 a 5 s para que coincidan.
+- Redes: icono de la app y suma de mensajes de todos sus chats visibles en la cápsula. Sin conteo fiable, cada chat cuenta 1.
+- Pagos: primero su tarjeta, como hoy; al cerrarse, icono y ✓. X solo si el texto dice que se rechazó o falló. En otro caso, solo el icono.
+- Hotspot: velocidades sin unidad, icono y número. Se ensancha de nuevo cuando cambia el número de equipos, sin pasar por delante de lo que haya.
+- Archivos: icono de la app y porcentaje; al acabar, ✓ o X. Sin porcentaje, la flecha.
+- Otros avisos: solo el icono.
+- No se contraen: llamadas, rutas y viajes, y entrenamiento.
+- Un cambio de velocidad, progreso o reloj no ensancha. Volver a ella deslizando tampoco.
+- Un lado que el usuario personalizó se respeta, aunque obligue al ancho grande.
+- La tarjeta abierta, la burbuja, la música y el clima no cambian.
+- Ajuste "Contraer a los 5 segundos" junto al ancho, activado. Apagado, todo queda como hoy.
+- Base visual: estilos actuales de la app y el dibujo enseñado.
+
+### Tareas
+- [x] 161. Regla de cuándo está contraída, función pura. Pruebas: antes y después de 5 s, excepciones, lado personalizado, ajuste apagado, avance sin novedad, hotspot con otro número de equipos
+- [x] 162. Total por app. Pruebas: un chat, varios, otra app, sin conteo
+- [x] 163. Pago rechazado. Pruebas: aprobado, rechazado y neutro, en español e inglés
+- [x] 164. Contenido corto de cada tipo y animación; la franja de toque sigue al ancho (161-163)
+- [x] 165. Ajuste. Pruebas: se guarda, un estilo guardado antes lo recibe activado, los temas lo conservan
+- [x] 166. Suite, `assembleRelease`, instalación, capturas de la franja superior y medida de consumo (161-165)
+- [ ] 167. Prueba real: mensaje, pago, hotspot y archivo (usuario)
+
+### Criterios de aceptación
+- A los 5 s todo lo que no es excepción mide el ancho normal y nada queda cortado.
+- Fuera de la píldora contraída los toques llegan a la app de debajo.
+- Un solo despertar por aviso para contraer, sin repetición. Consumo en reposo igual que antes (unos 40 ms cada 20 s).
+
+### Riesgos
+- En kbps, una velocidad de 5 cifras no cabe contraída: se abrevia, por ejemplo "12k".
+- Los cambios anteriores (142-160) siguen sin commit y sin prueba real. Si algo falla, será más difícil saber qué cambio lo causó.
+- El ancho de HyperIsland no se ha medido: se usa el ancho normal del usuario.
+
+### Exclusiones
+- Cambiar la tarjeta abierta, elegir los segundos y contraer la música o el clima. Sin dependencias, permisos ni cambios de esquema.
+
+### Estado (2027-01-01)
+- 935 pruebas, 0 fallos; `assembleRelease` correcto; instalada; 0 cierres.
+- Comprobado en el teléfono: el hotspot llega ancho, se contrae y se ensancha al volver; la carga se contrae a rayo y círculo.
+- Sin prueba automática ni real: que otro número de equipos ensanche la píldora.
+- Isla de HyperOS detrás de la píldora: la app pospone una hora el aviso `HOTSPOT_NOTIFICATION` mientras la cápsula está activa y el ajuste del hotspot encendido (aprobado por el usuario). Android no deja a la app devolverlo antes. El aviso pospuesto se lee cada 5 s con la pantalla encendida; el apagado llega por `WIFI_AP_STATE_CHANGED`.
+- Comprobado: el aviso queda pospuesto y la píldora sigue.
+- Sin comprobar: que el número cambie con otro equipo, y apagar y volver a encender el hotspot. Si el número no cambia, la alternativa es dejar la píldora ancha con el hotspot encendido.
+
+- [x] 168. Deslizar a un lado ya no quita lo que sigue en marcha: hotspot, carga, entrenamiento, llamadas, rutas, y todo lo que tenga reloj o progreso. En la píldora pasa a otra isla o no hace nada; en la tarjeta abierta, la cierra. Causa: sin otra isla a la que pasar, el gesto borraba la única, y en la tarjeta siempre la borraba.
+
+Siguiente paso: prueba real 167 (usuario).

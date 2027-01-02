@@ -302,7 +302,7 @@ class SystemToggleIslandController(
         private const val BLUETOOTH_ON = "bluetooth_on"
         private const val MOBILE_DATA = "mobile_data"
         private const val WIFI_ON = "wifi_on"
-        private const val HOTSPOT_STATE_ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED"
-        private const val HOTSPOT_STATE_EXTRA = "wifi_state"
+        const val HOTSPOT_STATE_ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED"
+        const val HOTSPOT_STATE_EXTRA = "wifi_state"
     }
 }

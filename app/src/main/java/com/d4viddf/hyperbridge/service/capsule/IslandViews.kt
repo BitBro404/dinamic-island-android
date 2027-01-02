@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import com.d4viddf.hyperbridge.util.openSource
 import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
@@ -8,7 +9,6 @@ import android.graphics.Bitmap
 import android.text.format.DateFormat
 import android.util.Log
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
@@ -43,14 +45,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -78,9 +78,9 @@ internal fun CapsuleIsland.accent(style: CapsuleStyle): Color? {
     return if (app?.packageName in style.notices.appColors) own else style.accentOr(own)
 }
 
-internal fun CapsuleIsland.showsPhoto(notices: NoticeStyle): Boolean = notices.closedShows == NoticeStyle.Shows.PHOTO && app?.icon != null
+internal fun CapsuleIsland.showsPhoto(notices: NoticeStyle): Boolean = !isShort && notices.closedShows == NoticeStyle.Shows.PHOTO && app?.icon != null
 
-internal fun CapsuleIsland.showsEvent(style: CapsuleStyle): Boolean = style.eventIcons && event != null
+internal fun CapsuleIsland.showsEvent(style: CapsuleStyle): Boolean = event != null && (style.eventIcons || isShort)
 
 /** The color of an app goes before the one of the kind of notice. */
 internal fun CapsuleIsland.shownTint(notices: NoticeStyle): CapsuleTint? = tint.takeIf { app?.packageName !in notices.appColors }
@@ -122,7 +122,8 @@ internal fun islandCardHeight(island: CapsuleIsland, notices: NoticeStyle, width
             maxOf(picture, texts.toDp() + 2.dp)
         }
     }
-    return cardHeight(body, content.progress != null, island.actions.isNotEmpty())
+    if (island.event == CapsuleEvent.HOTSPOT) return HOTSPOT_CARD_HEIGHT
+    return cardHeight(body, content.progress != null && island.event != CapsuleEvent.CHARGING, island.actions.isNotEmpty())
 }
 
 internal fun cardHeight(body: Dp, hasProgress: Boolean, hasActions: Boolean): Dp =
@@ -138,7 +139,9 @@ internal fun IslandRest(island: CapsuleIsland, height: Dp) {
         island.sideScope, island.app?.packageName, island.app, island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic],
         text = content.detail ?: content.rightText ?: content.leftText, title = content.cardTitle(), clock = content.clock, progress = content.progress, accent = accent
     ) { isLeft, side ->
-        if (island.showsEvent(style)) EventSide(island, isLeft, side, height) else NoticeSide(island, isLeft, side, height)
+        if (island.event == CapsuleEvent.CHARGING) ChargingSide(island, isLeft, side, height)
+        else if (island.event == CapsuleEvent.HOTSPOT) HotspotSide(island, isLeft, side, height)
+        else if (island.showsEvent(style)) EventSide(island, isLeft, side, height) else NoticeSide(island, isLeft, side, height)
     }
     Sides(rest, height)
 }
@@ -153,16 +156,23 @@ private fun RowScope.NoticeSide(island: CapsuleIsland, isLeft: Boolean, side: Si
     val color = side.color?.let { LocalInk.current.accent(safeParseColorFallback(it, Color.White)) } ?: LocalInk.current.main
     val isPhoto = island.showsPhoto(notices)
     val clock = clockText(content.clock)
-    val hasText = notices.closedShows != NoticeStyle.Shows.ICON && !isPhoto
+    val hasText = island.isShort || notices.closedShows != NoticeStyle.Shows.ICON && !isPhoto
     val right = clock ?: content.rightText ?: content.leftText
     if (isLeft) {
         if (isPhoto) Picture(island.app?.icon, picture, shape)
-        else if (notices.closedShows != NoticeStyle.Shows.TEXT) Picture(island.pictures[content.leftPic ?: content.smallPic], picture, shape)
+        else if (notices.closedShows != NoticeStyle.Shows.TEXT || island.isShort) Picture(island.pictures[content.leftPic ?: content.smallPic], picture, shape)
         content.leftText?.takeIf { hasText && it != right }?.let { RestText(it, size, TextAlign.Start, scrolls = notices.scrolls, color = color) }
         return
     }
     // The clock and the progress are the point of their notices, so they always stay.
     right?.takeIf { hasText || clock != null }?.let { RestText(it, size, TextAlign.End, Modifier.weight(1f, fill = false), notices.scrolls && clock == null, color) }
+    // Apart from the name, so a long one is cut and this is not.
+    content.count?.takeIf { hasText }?.let { RestText(it, size, TextAlign.End, color = color) }
+    content.mark?.let(CapsuleIcon.byName::get)?.let {
+        Icon(it.vector, it.label(LocalConfiguration.current.locales[0].language), Modifier.size(height * 0.4f), tint = color)
+    }
+    // The short text already is the percentage, and both do not fit.
+    if (island.isShort && content.progress != null) return
     if (content.progress != null && clock == null) Ring(content.progress, island.readableAccent(), height * 0.5f * side.iconSize / 100)
     else if (isPhoto && clock == null) Picture(island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic], picture, shape)
     else if (right == null) Picture(island.pictures[content.rightPic], picture, shape)
@@ -191,7 +201,6 @@ private fun EventSide(island: CapsuleIsland, isLeft: Boolean, side: SideStyle, h
     if (isLeft) return Picture(island.pictures[content.leftPic ?: content.smallPic], big * 0.56f, RectangleShape)
     val accent = side.color?.let { LocalInk.current.accent(safeParseColorFallback(it, Color.White)) } ?: island.readableAccent()
     when {
-        island.event == CapsuleEvent.CHARGING -> Battery(content.progress ?: 0, accent, Modifier.size(big * 0.62f, big * 0.32f))
         content.progress != null -> Ring(content.progress, accent, big * 0.5f)
         else -> Icon(
             if (island.event == CapsuleEvent.ON) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
@@ -200,17 +209,20 @@ private fun EventSide(island: CapsuleIsland, isLeft: Boolean, side: SideStyle, h
     }
 }
 
+/** What it is at the left of the camera, and how far it is at the right. */
 @Composable
-private fun Battery(percent: Int, color: Color, modifier: Modifier) {
-    val track = LocalInk.current.tile
-    Canvas(modifier) {
-        val body = Size(size.width * 0.9f, size.height)
-        val corner = CornerRadius(size.height * 0.3f)
-        drawRoundRect(track, size = body, cornerRadius = corner)
-        // Never thinner than its own corners.
-        drawRoundRect(color, size = Size((body.width * percent / 100f).coerceAtLeast(corner.x * 2), body.height), cornerRadius = corner)
-        drawRoundRect(track, Offset(size.width * 0.93f, size.height * 0.3f), Size(size.width * 0.07f, size.height * 0.4f), CornerRadius(size.width * 0.03f))
-    }
+private fun RowScope.ChargingSide(island: CapsuleIsland, isLeft: Boolean, side: SideStyle, height: Dp) {
+    val color = side.color?.let { LocalInk.current.accent(safeParseColorFallback(it, Color.White)) }
+    if (!isLeft) return Ring(island.content.progress ?: 0, color ?: island.readableAccent(), height * 0.5f * side.iconSize / 100)
+    val size = with(LocalDensity.current) { (height * 0.38f * side.textSize / 100).toSp() }
+    Picture(island.pictures[island.content.smallPic], height * 0.42f * side.iconSize / 100, RectangleShape)
+    if (island.isShort) return
+    // Next to the camera there is little room, and a smaller word is better than half of it.
+    BasicText(
+        island.content.cardTitle().orEmpty(), Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        style = LocalTextStyle.current.merge(TextStyle(color = color ?: LocalInk.current.main, fontWeight = FontWeight.SemiBold)),
+        autoSize = TextAutoSize.StepBased(minFontSize = size * 0.6f, maxFontSize = size)
+    )
 }
 
 @Composable
@@ -221,23 +233,25 @@ internal fun IslandCard(island: CapsuleIsland, modifier: Modifier, onCollapse: (
     val style = LocalCapsuleStyle.current
     val notices = style.notices
     val accent = island.readableAccent()
-    Column(
-        modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
-            .clickable(enabled = island.notification.contentIntent != null) {
-                onCollapse()
-                openIsland(context, island, onOpened)
-            }
-            .padding(start = CARD_SIDE, end = CARD_SIDE, top = CARD_TOP, bottom = CARD_BOTTOM),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
+    val frame = modifier
+        .fillMaxWidth()
+        .fillMaxHeight()
+        .clickable(enabled = island.notification.contentIntent != null) {
+            onCollapse()
+            openIsland(context, island, onOpened)
+        }
+        .padding(start = CARD_SIDE, end = CARD_SIDE, top = CARD_TOP, bottom = CARD_BOTTOM)
+    if (island.event == CapsuleEvent.HOTSPOT) return HotspotCard(island, frame)
+    Column(frame, verticalArrangement = Arrangement.SpaceBetween) {
         Row(
             Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(CARD_GAP), verticalAlignment = Alignment.CenterVertically
         ) {
             val picture = 52.dp * notices.openIcon / 100
-            Box {
+            if (island.event == CapsuleEvent.CHARGING) Box(contentAlignment = Alignment.Center) {
+                Ring(content.progress ?: 0, accent, picture, thickness = 5.dp)
+                Text("${content.progress ?: 0}%", color = LocalInk.current.main, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            } else Box {
                 Picture(island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic], picture, notices.icon.toShape(14.dp))
                 island.app?.icon?.takeIf { notices.badge }?.let {
                     val image = remember(it) { it.asImageBitmap() }
@@ -257,7 +271,7 @@ internal fun IslandCard(island: CapsuleIsland, modifier: Modifier, onCollapse: (
             }
             clock?.let { Text(it, color = LocalInk.current.main, style = LocalTextStyle.current.merge(CLOCK), maxLines = 1) }
         }
-        content.progress?.let { progress ->
+        content.progress?.takeIf { island.event != CapsuleEvent.CHARGING }?.let { progress ->
             val shown by animateFloatAsState(progress / 100f, label = "progress")
             ProgressLine(shown, accent, isMoving = true, Modifier.fillMaxWidth().padding(top = 8.dp), thickness = 8.dp)
         }
@@ -325,7 +339,9 @@ internal fun clockText(clock: IslandClock?): String? {
 /** [onClose] runs for the islands that end when they are opened: HyperOS removes those itself. */
 internal fun openIsland(context: Context, island: CapsuleIsland, onClose: () -> Unit) {
     val closes = island.notification.flags and Notification.FLAG_AUTO_CANCEL != 0
-    if (send(context, island.notification.contentIntent) && closes) onClose()
+    val isOpen = send(context, island.notification.contentIntent) ||
+        context.openSource(island.notification.extras.getString(CapsuleIslands.EXTRA_SOURCE_KEY))
+    if (isOpen && closes) onClose()
 }
 
 /** @return false when the app behind it is gone. */

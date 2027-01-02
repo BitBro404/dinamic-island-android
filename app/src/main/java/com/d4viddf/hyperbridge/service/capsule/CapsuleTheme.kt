@@ -53,7 +53,7 @@ enum class CapsuleTheme(val labelRes: Int, val style: CapsuleStyle) {
     fun on(current: CapsuleStyle): CapsuleStyle =
         style.copy(
             width = current.width, height = current.height, offsetX = current.offsetX, offsetY = current.offsetY,
-            wideWidth = current.wideWidth, openWidth = current.openWidth, openX = current.openX, openY = current.openY
+            wideWidth = current.wideWidth, contracts = current.contracts, openWidth = current.openWidth, openX = current.openX, openY = current.openY
         ).withAppsOf(current)
 }
 

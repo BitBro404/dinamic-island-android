@@ -27,9 +27,13 @@ class OpenGymTest {
     }
 
     @Test
-    fun titleNamesTheSet() {
-        assertEquals("Up next: Press, 80 kg × 8", OpenGym.title("Rest", "Up next: Press, 80 kg × 8", true))
+    fun titleNamesTheExerciseAndThenTheSet() {
+        assertEquals("Press · 80 kg × 8", OpenGym.title("Rest", "Up next: Press, 80 kg × 8", true))
+        assertEquals("Press · Serie 2 · 82,5 kg × 8", OpenGym.title("Descanso", "A continuación: Press, Serie 2 · 82,5 kg × 8", true))
+        assertEquals("only the last comma is not of the name", "Press, inclinado · 80 kg × 8", OpenGym.title("Rest", "Up next: Press, inclinado, 80 kg × 8", true))
         assertEquals("Press · 80 kg × 8", OpenGym.title("Press", "80 kg × 8", false))
+        assertEquals("Plancha", OpenGym.title("Rest", "Up next: Plancha", true))
+        assertEquals("a text it does not know stays whole", "Otra cosa, 3", OpenGym.title("Rest", "Otra cosa, 3", true))
         assertEquals("Rest", OpenGym.title("Rest", "", true))
     }
 }

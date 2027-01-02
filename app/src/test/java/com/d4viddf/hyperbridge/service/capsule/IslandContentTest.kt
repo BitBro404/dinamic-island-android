@@ -76,4 +76,71 @@ class IslandContentTest {
         val timer = chat.copy(clock = IslandClock(1, isCountdown = true))
         assertEquals(timer, timer.named("app"))
     }
+
+    @Test
+    fun onlySeveralMessagesAreCounted() {
+        assertEquals("· 3", chat.named("app", unread = 3).count)
+        assertEquals("Ana", chat.named("app", unread = 3).rightText)
+        listOf(0, 1).forEach { assertEquals(null, chat.named("app", unread = it).count) }
+        assertEquals(null, chat.copy(progress = 40).named("app", unread = 3).count)
+    }
+
+    @Test
+    fun theChargeIsOnlyInTheCircle() {
+        assertEquals(null, chat.copy(detail = "47%").charging().detail)
+        assertEquals("18 W · 52 min", chat.copy(detail = "47% · 18 W · 52 min").charging().detail)
+        assertEquals(null, chat.copy(detail = null).charging().detail)
+    }
+
+    @Test
+    fun aLikeKeepsItsMarkNextToTheName() {
+        assertEquals("Favorite", chat.named("app", mark = "Favorite").mark)
+        assertEquals(null, chat.named("app").mark)
+    }
+
+    @Test
+    fun aWorkoutSplitsTheExerciseFromItsSet() {
+        val empty = IslandContent(null, null, null, null, null, null, null, "Press · Serie 2 · 80 kg × 8", null, null, emptyList(), null, 0)
+        val running = empty.workout()
+        assertEquals(listOf("Press", "Press", "Serie 2 · 80 kg × 8"), listOf(running.leftText, running.title, running.detail))
+        assertEquals("the clock of a paused rest stays", "1:05 · Serie 2 · 80 kg × 8", empty.copy(detail = "1:05").workout().detail)
+        assertNull(empty.copy(title = "Plancha").workout().detail)
+    }
+
+    private fun shortable(left: String? = null, right: String? = null, progress: Int? = null, clock: IslandClock? = null) = IslandContent(
+        leftPic = "left", leftText = left, rightPic = null, rightText = right, clock = clock, progress = progress, smallPic = "small",
+        title = null, detail = null, cardPic = null, actions = emptyList(), color = null, opensFor = 0
+    )
+
+    @Test
+    fun aShortNoticeOnlyKeepsWhatFits() {
+        val notice = shortable("Long text", "Another one").short(unread = null)
+        assertEquals(listOf(null, null), listOf(notice.leftText, notice.rightText))
+        assertEquals("the user may have asked for the text", "Another one", notice.detail)
+        assertEquals("Long text", notice.title)
+        assertEquals("15%", shortable("Battery", "15%").short(null).rightText)
+        assertEquals("45%", shortable("Photo.jpg", null, progress = 45).short(null).rightText)
+        val clock = IslandClock(1, isCountdown = true)
+        assertEquals(clock, shortable("Pizza", clock = clock).short(null).clock)
+    }
+
+    @Test
+    fun aShortChatTellsHowManyWait() {
+        val chat = shortable(right = "Ana").short(unread = 5)
+        assertEquals(null, chat.rightText)
+        assertEquals("5", chat.count)
+        assertEquals("99+", shortable(right = "Ana").short(unread = 120).count)
+    }
+
+    @Test
+    fun aShortPaymentHasTheAppAndItsResult() {
+        val payment = shortable(right = "$ 25.900").copy(shortPic = "app").short(null)
+        assertEquals(listOf("app", null, "left"), listOf(payment.leftPic, payment.rightText, payment.rightPic))
+    }
+
+    @Test
+    fun aNoticeWithoutPicturesKeepsItsText() {
+        val bare = shortable("Long text").copy(leftPic = null, smallPic = null)
+        assertEquals(bare, bare.short(null))
+    }
 }

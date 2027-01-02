@@ -34,7 +34,8 @@ object SmartActionIntents {
         } else {
             context.getString(R.string.smart_action_copy_code, action.value)
         }
-        SmartActionType.URL -> context.getString(R.string.smart_action_open_link)
+        SmartActionType.URL -> SmartActionsExtractor.site(action.target)?.let { context.getString(R.string.smart_action_open_site, it) }
+            ?: context.getString(R.string.smart_action_open_link)
         SmartActionType.PHONE -> context.getString(R.string.smart_action_call)
         SmartActionType.TRACKING -> context.getString(R.string.smart_action_track)
         SmartActionType.NAVIGATION -> context.getString(R.string.smart_action_directions)

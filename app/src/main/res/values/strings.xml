@@ -122,17 +122,6 @@
 
 
     <string name="island_behavior">Island Behavior</string>
-    <string name="limit_strategy">Limit Strategy</string>
-    <string name="limit_desc">What happens when you reach 9 islands?</string>
-    <string name="mode_fcfs_title">First Come, First Served</string>
-    <string name="mode_fcfs_desc">Keeps the first 9 apps. New apps are ignored until space opens.</string>
-    <string name="mode_recent_title">Most Recent (Default)</string>
-    <string name="mode_recent_desc">New notifications replace the oldest ones.</string>
-    <string name="mode_priority_title">Custom Priority</string>
-    <string name="mode_priority_desc">Define which types (e.g. Calls) are more important.</string>
-    <string name="priority_order">Priority Order</string>
-    <string name="priority_order_desc">High priority (Top) replaces Low priority (Bottom).</string>
-    <string name="configure_order">Configure apps order</string>
 
     <string name="global_settings">Global Settings</string>
     <string name="global_settings_desc">Behavior, motor, inline reply, and smart actions</string>
@@ -166,8 +155,6 @@
 
     <string name="title_0_1_0">The Expressive Update</string>
 
-    <string name="priority_edu_title">Control the Island</string>
-    <string name="priority_edu_desc">Set island behavior when multiple notifications arrive simultaneously.</string>
 
     <string name="badge_new">NEW</string>
 
@@ -909,6 +896,8 @@
     <string name="charging_speed_mode_max_negotiated">Max negotiated watts (e.g. 67 W / 90 W)</string>
     <string name="charging_island_expanded_progress">Expanded progress bar</string>
     <string name="charging_island_expanded_progress_desc">Show a battery progress bar when the charging island is expanded.</string>
+    <string name="charging_details">Watts and time left</string>
+    <string name="charging_details_desc">Shows them in the charging card of the capsule. It draws more often.</string>
 
     <string name="floating_setup_title">Floating notification setup</string>
     <string name="floating_setup_settings_subtitle">Avoid duplicate native banners for selected apps</string>
@@ -1028,6 +1017,7 @@
     <string name="smart_actions_no_apps">Enable some apps in HyperBridge first</string>
     <string name="smart_action_copy_code">Copy %1$s</string>
     <string name="smart_action_open_link">Open link</string>
+    <string name="smart_action_open_site">Open %1$s</string>
     <string name="smart_action_call">Call</string>
     <string name="smart_action_track">Track parcel</string>
     <string name="smart_action_directions">Directions</string>
@@ -2216,8 +2206,8 @@
     <string name="weather_island_desc">Sends your approximate location (about 1 km) to Open-Meteo. Choose “Allow all the time” so it can update in the background.</string>
     <string name="bluetooth_island_battery">Battery %1$d%%</string>
     <string name="bluetooth_island_connected">Connected</string>
-    <string name="bluetooth_island_title">Earphones and watch battery</string>
-    <string name="bluetooth_island_desc">Shows the battery for a moment when they connect.</string>
+    <string name="bluetooth_island_title">Watch battery</string>
+    <string name="bluetooth_island_desc">Shows the battery for a moment when it connects. Earphones only show the music.</string>
     <string name="panel_brightness">Brightness</string>
     <string name="panel_volume">Media volume</string>
     <string name="panel_torch">Torch</string>
@@ -2369,7 +2359,7 @@
     <string name="look_capsule">Capsule</string>
     <string name="look_events">Events</string>
     <string name="look_event_icons">Two icons</string>
-    <string name="look_event_icons_desc">Charging, Wi-Fi, Bluetooth and the like show an icon at each side of the camera, without text.</string>
+    <string name="look_event_icons_desc">Wi-Fi, Bluetooth and the like show an icon at each side of the camera, without text.</string>
     <string name="look_halo">Light when a notice arrives</string>
     <string name="look_halo_strength">Strength of the light</string>
     <string name="look_accent">Color of bars and buttons</string>
@@ -2415,6 +2405,8 @@
     <string name="look_sides">Sides</string>
     <string name="look_wide">Its own width with text</string>
     <string name="look_wide_desc">For notices with a text next to the camera. Off, they are a bit wider than the rest.</string>
+    <string name="look_contracts">Shrink after 5 seconds</string>
+    <string name="look_contracts_desc">A notice arrives wide and then keeps its icon and a number. Calls, routes and workouts stay wide.</string>
     <string name="look_wide_width">Width with text</string>
     <string name="look_open_card">Open island</string>
     <string name="look_shape">Shape and color</string>
@@ -2461,4 +2453,45 @@
     <string name="icons_tech">Technology</string>
     <string name="icons_home">Home and health</string>
     <string name="icons_work">Work and money</string>
+    <string name="app_levels">Priorities</string>
+    <string name="app_levels_desc">What goes first on the capsule</string>
+    <string name="app_levels_help">The group of each app. Changes count from the next notice.</string>
+    <string name="priorities_help">The first one goes in front on the capsule and the next one in the bubble. Swipe to see the rest. Something new goes in front for 6 seconds and then takes its place.</string>
+    <string name="priorities_reset">Restore order</string>
+    <string name="priority_first">Always first</string>
+    <string name="priority_last">Always last, when there is nothing else</string>
+    <string name="priority_up">Move %1$s up</string>
+    <string name="priority_down">Move %1$s down</string>
+    <string name="notice_level_permanent">Permanent notices</string>
+    <string name="app_level_usual">Usual: %1$s</string>
+    <string name="app_level_selected">Selected</string>
+    <string name="reminder_title">Remind me of what is pending</string>
+    <string name="reminder_desc">The messages and missed calls you have not opened come back to the island for a moment, in silence, three times at most</string>
+    <string name="reminder_minutes">%1$d min</string>
+    <string name="reminder_one">Pending</string>
+    <string name="reminder_many">%1$d pending</string>
+    <string name="hotspot_devices_label">Connected devices</string>
+    <string name="hotspot_desc">Shows on the capsule of the app the connected devices and their speed while you share your connection.</string>
+    <string name="hotspot_download">Download</string>
+    <string name="hotspot_upload">Upload</string>
+    <string name="hotspot_session">This session: %s</string>
+    <plurals name="hotspot_devices">
+        <item quantity="one">%d device connected</item>
+        <item quantity="other">%d devices connected</item>
+    </plurals>
+    <string name="notice_level_workout">Workout</string>
+    <string name="notice_level_transfer">File transfers</string>
+    <string name="transfers_desc">Shows on the island the files you send or receive with Bluetooth, Quick Share or Xiaomi Share. You still accept them in the window of Android.</string>
+    <string name="notice_level_travel">Routes and trips</string>
+    <string name="trip_apps_desc">Choose the apps whose rides and orders the island may follow. It only reads the notices they already send, never your location. For a website, choose its browser</string>
+    <string name="trip_apps_empty">No app is followed yet</string>
+    <string name="trip_apps_pick">Follow an app</string>
+    <string name="trip_apps_all">Every bridged app is already followed</string>
+    <string name="cd_trip_apps_remove">Stop following</string>
+    <string name="notice_level_work">Work and AI</string>
+    <string name="notice_level_social">Messages and social</string>
+    <string name="notice_level_google">Google</string>
+    <string name="notice_level_system">The rest</string>
+    <string name="hide_social_ads">Hide ads from social apps</string>
+    <string name="hide_social_ads_desc">Suggested videos, offers and reminders from TikTok, Facebook and Instagram stay in the shade</string>
 </resources>

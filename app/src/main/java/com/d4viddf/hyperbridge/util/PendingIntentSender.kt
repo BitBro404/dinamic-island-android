@@ -2,7 +2,11 @@ package com.d4viddf.hyperbridge.util
 
 import android.app.ActivityOptions
 import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.os.Build
+import com.d4viddf.hyperbridge.service.NotificationReaderService
+import com.d4viddf.hyperbridge.service.capsule.packageOf
 
 /**
  * Sends another app's PendingIntent with our background-activity-launch privilege lent to it.
@@ -23,4 +27,15 @@ fun PendingIntent.sendAllowingBackgroundLaunch() {
     val options = ActivityOptions.makeBasic()
         .setPendingIntentBackgroundActivityStartMode(mode)
     send(options.toBundle())
+}
+
+/**
+ * For when the intent an island was made with is gone: an app that updates its notification cancels the one before
+ * (Instagram does so a second after each message). Opens what the notification points to now, or else the app.
+ */
+fun Context.openSource(sourceKey: String?): Boolean {
+    val current = sourceKey?.let { NotificationReaderService.instance?.currentSource(it) }?.contentIntent
+    if (current != null && runCatching { current.sendAllowingBackgroundLaunch() }.isSuccess) return true
+    val launch = packageOf(sourceKey)?.let(packageManager::getLaunchIntentForPackage) ?: return false
+    return runCatching { startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
 }

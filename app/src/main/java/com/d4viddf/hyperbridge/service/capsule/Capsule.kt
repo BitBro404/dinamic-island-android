@@ -1,5 +1,14 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.channels.awaitClose
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.Context
+import android.content.BroadcastReceiver
 import android.animation.ValueAnimator
 import android.os.PowerManager
 import android.graphics.Bitmap
@@ -63,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -130,8 +140,8 @@ private const val HALO_OUT_MS = 900
 private const val NEW_ISLAND_MS = 1_500L
 
 internal fun CapsuleIsland.isWide(style: CapsuleStyle): Boolean {
-    val auto = content.clock == null && !showsEvent(style) && style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
-        listOfNotNull(content.leftText, content.rightText).any { it.length > SidesStyle.SHORT_TEXT || content.progress != null }
+    val auto = !isShort && (event == CapsuleEvent.CHARGING || event == CapsuleEvent.HOTSPOT || content.clock == null && !showsEvent(style) && style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
+        listOfNotNull(content.leftText, content.rightText).any { it.length > SidesStyle.SHORT_TEXT || content.progress != null })
     return style.sidesOf(sideScope, app?.packageName).isWide(auto) {
         when (it) {
             SideStyle.Shows.TEXT -> content.detail ?: content.rightText ?: content.leftText
@@ -140,6 +150,21 @@ internal fun CapsuleIsland.isWide(style: CapsuleStyle): Boolean {
             else -> null
         }
     }
+}
+
+/** As the closed capsule shows it at [now]. */
+internal fun CapsuleIsland.atRest(style: CapsuleStyle, all: List<CapsuleIsland>, now: Long = SystemClock.elapsedRealtime()): CapsuleIsland =
+    if (style.contracts && CapsulePolicy.isShort(level, changedAt, now)) short(all) else this
+
+/** Wakes up once, when its moment ends. */
+@Composable
+private fun CapsuleIsland.resting(style: CapsuleStyle, all: List<CapsuleIsland>): CapsuleIsland {
+    var now by remember(id, changedAt) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(id, changedAt) {
+        delay(changedAt + CapsulePolicy.ARRIVAL_MS - SystemClock.elapsedRealtime())
+        now = SystemClock.elapsedRealtime()
+    }
+    return remember(this, style.contracts, all, now) { atRest(style, all, now) }
 }
 
 internal fun NowPlaying.isWide(style: CapsuleStyle): Boolean = style.sidesOf(SideScope.MUSIC, controller.packageName).isWide(auto = false) {
@@ -174,11 +199,20 @@ internal fun Capsule(
     onResize: (height: Int, touchable: Boolean) -> Unit,
     onAnnounce: () -> Boolean,
     onAnnounceEnd: () -> Unit,
-    onDismiss: (id: Int, delete: Boolean) -> Unit
+    onDismiss: (id: Int, delete: Boolean) -> Unit,
+    /** What arrived last has had its moment in front. */
+    onSettled: () -> Unit
 ) {
     val music by nowPlaying.current.collectAsState()
     val weather by WeatherSource.latest.collectAsState()
     val state by CapsuleIslands.state.collectAsState()
+
+    val newest = state.islands.filter { it.level != NoticeLevel.BACKGROUND }.maxOfOrNull { it.since }
+    LaunchedEffect(newest, isExpanded) {
+        if (newest == null || isExpanded) return@LaunchedEffect
+        delay(newest + CapsulePolicy.ARRIVAL_MS - SystemClock.elapsedRealtime())
+        onSettled()
+    }
 
     val slots = slotsOf(music, state.islands, weather != null)
     val front = slots.firstOrNull()
@@ -230,7 +264,7 @@ internal fun Capsule(
     val isWide = when (front?.kind) {
         CapsulePolicy.Kind.MUSIC -> music?.isWide(style) == true
         CapsulePolicy.Kind.WEATHER -> isWeatherWide(style)
-        else -> frontIsland?.isWide(style) == true
+        else -> frontIsland?.resting(style, state.islands)?.isWide(style) == true
     }
     val restWidth = screenWidth * style.restWidth(isWide)
     val width by animateDpAsState(if (open) cardWidth else restWidth, shape, label = "width")
@@ -331,9 +365,9 @@ internal fun Capsule(
                         }
                         CapsulePolicy.Kind.ISLAND -> island(slot)?.let {
                             if (isCard) {
-                                val swipes = Modifier.cardSwipes(onUp = onCollapse, onSide = { _ -> onDismiss(slot.id, true) })
+                                val swipes = Modifier.cardSwipes(onUp = onCollapse, onSide = { _ -> if (it.stays) onCollapse() else onDismiss(slot.id, true) })
                                 IslandCard(it, swipes, onCollapse, onOpened = { onDismiss(slot.id, false) })
-                            } else IslandRest(it, restHeight)
+                            } else IslandRest(it.resting(style, state.islands), restHeight)
                         }
                     }
                 }
@@ -442,15 +476,15 @@ internal fun Wave(isPlaying: Boolean, modifier: Modifier, accent: Color? = null,
         if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
         // Off the main thread: both the start and each read wait for the audio service.
         if (isPlaying) withContext(Dispatchers.Default) {
-            val power = context.getSystemService(PowerManager::class.java)
-            SoundMeter(context).use { meter ->
-                while (true) {
-                    if (power.isInteractive && !power.isPowerSaveMode) {
+            // With the screen off nothing is measured and nothing wakes up until it is on again.
+            drawsWaves(context).collectLatest { draws ->
+                if (draws) SoundMeter(context).use { meter ->
+                    while (true) {
                         val level = meter.read()
                         // Changed inside a frame, it is drawn in that one. Outside, each step takes two.
                         withFrameNanos { shape = Offset(shape.x + stepMs / 200f, shape.y + (level - shape.y) * (stepMs / 130f).coerceAtMost(0.8f)) }
+                        delay(stepMs)
                     }
-                    delay(stepMs)
                 }
             }
         }
@@ -480,9 +514,25 @@ internal fun Wave(isPlaying: Boolean, modifier: Modifier, accent: Color? = null,
     })
 }
 
+/** Whether the screen is on and the phone is not saving battery. */
+private fun drawsWaves(context: Context): Flow<Boolean> = callbackFlow {
+    val power = context.getSystemService(PowerManager::class.java)
+    fun tell() = trySend(power.isInteractive && !power.isPowerSaveMode)
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { tell() }
+    }
+    val changes = IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+        addAction(Intent.ACTION_SCREEN_ON)
+        addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+    }
+    context.registerReceiver(receiver, changes, Context.RECEIVER_NOT_EXPORTED)
+    tell()
+    awaitClose { context.unregisterReceiver(receiver) }
+}.distinctUntilChanged()
+
 private const val WAVE_STEP_MS = 66L
 /** The one of the capsule is there for the whole song. */
-private const val SMALL_WAVE_STEP_MS = 150L
+private const val SMALL_WAVE_STEP_MS = 250L
 /** For each wave. */
 private const val WAVE_POINTS = 14
 private val WAVE_ALPHAS = floatArrayOf(1f, 0.5f, 0.25f)

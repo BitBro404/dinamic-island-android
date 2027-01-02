@@ -30,7 +30,9 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
         config: IslandConfig,
         leftLayout: NavContent,
         rightLayout: NavContent,
-        theme: HyperTheme?
+        theme: HyperTheme?,
+        /** When a ride or an order comes. It has no turns, so it says this and what the app wrote. */
+        arrival: String? = null
     ): HyperIslandData {
 
         // 1. Resolve Theme Colors
@@ -77,6 +79,7 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
             instruction = contentSource
         }
 
+        if (arrival != null) instruction = title.ifEmpty { text }
         if (instruction.isEmpty()) instruction = context.getString(R.string.maps_title)
 
         // 4. Build Notification
@@ -127,7 +130,7 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
         }
 
         // 6. Shade Layout
-        val shadeContent = listOf(distance, eta).filter { it.isNotEmpty() }.joinToString(" • ")
+        val shadeContent = if (arrival != null) text.ifEmpty { arrival } else listOf(distance, eta).filter { it.isNotEmpty() }.joinToString(" • ")
 
         builder.setBaseInfo(
             type = 1, // Standard Template
@@ -159,8 +162,8 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
         }
 
         builder.setBigIslandInfo(
-            left = ImageTextInfoLeft(1, PicInfo(1, picKey), getTextInfo(leftLayout)),
-            right = ImageTextInfoRight(2, PicInfo(1, hiddenKey), getTextInfo(rightLayout))
+            left = ImageTextInfoLeft(1, PicInfo(1, picKey), if (arrival != null) TextInfo("", "") else getTextInfo(leftLayout)),
+            right = ImageTextInfoRight(2, PicInfo(1, hiddenKey), if (arrival != null) TextInfo(arrival, null) else getTextInfo(rightLayout))
         )
 
         builder.setSmallIsland(picKey)

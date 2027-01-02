@@ -92,17 +92,6 @@
     <string name="whats_new_title">%s의 새로운 기능</string>
     <string name="awesome">멋져요!</string>
     <string name="island_behavior">Island 동작 방식</string>
-    <string name="limit_strategy">제한 도달</string>
-    <string name="limit_desc">Island 개수 제한(9개)을 초과하면 어떻게 될까요?</string>
-    <string name="mode_fcfs_title">선착순 유지</string>
-    <string name="mode_fcfs_desc">처음 9개의 앱을 유지하며, 자리가 생길 때까지 새로운 알림은 무시됩니다.</string>
-    <string name="mode_recent_title">최신순 (기본값)</string>
-    <string name="mode_recent_desc">새 알림이 가장 오래된 알림을 교체합니다.</string>
-    <string name="mode_priority_title">사용자 우선순위</string>
-    <string name="mode_priority_desc">어떤 유형(예: 전화)이 더 중요한지 지정하세요.</string>
-    <string name="priority_order">우선순위 순서</string>
-    <string name="priority_order_desc">상위 우선순위가 하위 우선순위를 대체합니다.</string>
-    <string name="configure_order">순서 설정</string>
     <string name="global_settings">전역 설정</string>
     <string name="global_settings_desc">Behavior, motor, inline reply, and smart actions</string>
     <string name="island_appearance">Island 외형</string>
@@ -127,8 +116,6 @@
     <string name="version_history">버전 기록</string>
     <string name="title_0_2_0">The Information 업데이트</string>
     <string name="title_0_1_0">The Expressive 업데이트</string>
-    <string name="priority_edu_title">새 기능: Island 제어</string>
-    <string name="priority_edu_desc">Set island behavior when multiple notifications arrive simultaneously.</string>
     <string name="badge_new">신규</string>
     <string name="nav_layout_title">내비게이션 레이아웃</string>
     <string name="nav_layout_desc">표시할 정보를 선택하세요</string>

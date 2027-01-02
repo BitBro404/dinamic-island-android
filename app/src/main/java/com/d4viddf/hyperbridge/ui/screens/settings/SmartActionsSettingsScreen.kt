@@ -95,6 +95,7 @@ fun SmartActionsSettingsScreen(
     val preferences = remember { AppPreferences(context) }
 
     val config by preferences.smartActionsConfigFlow.collectAsState(initial = SmartActionsConfig.DISABLED)
+    val tripApps by preferences.tripAppsFlow.collectAsState(initial = emptySet())
     val activeApps by viewModel.activeAppsState.collectAsState()
 
     SmartActionsSettingsContent(
@@ -106,6 +107,8 @@ fun SmartActionsSettingsScreen(
         onExcludedChange = { packageName, excluded ->
             scope.launch { preferences.setSmartActionExcluded(packageName, excluded) }
         },
+        tripApps = tripApps,
+        onTripAppChange = { packageName, isFollowed -> scope.launch { preferences.setTripApp(packageName, isFollowed) } },
         onBack = onBack
     )
 }
@@ -119,9 +122,11 @@ fun SmartActionsSettingsContent(
     onTypeChange: (SmartActionType, Boolean) -> Unit,
     onHideOtpChange: (Boolean) -> Unit,
     onExcludedChange: (String, Boolean) -> Unit,
+    tripApps: Set<String>,
+    onTripAppChange: (String, Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    var showAppPicker by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<Picking?>(null) }
 
     Scaffold(
         topBar = {
@@ -216,72 +221,91 @@ fun SmartActionsSettingsContent(
                 )
             }
 
-            Spacer(Modifier.height(24.dp))
-            SectionTitle(stringResource(R.string.smart_actions_group_excluded))
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.smart_actions_excluded_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            AppListSection(
+                title = stringResource(R.string.notice_level_travel),
+                description = stringResource(R.string.trip_apps_desc),
+                empty = stringResource(R.string.trip_apps_empty),
+                removeLabel = stringResource(R.string.cd_trip_apps_remove),
+                packageNames = tripApps, apps = apps,
+                onAdd = { picking = Picking.TRIP }, onRemove = { onTripAppChange(it, false) }
             )
-            Spacer(Modifier.height(12.dp))
-
-            val excludedApps = remember(apps, config.excludedPackages) {
-                config.excludedPackages.toList().map { pkg -> pkg to apps.find { it.packageName == pkg } }
-            }
-
-            SettingsCard {
-                if (excludedApps.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.smart_actions_excluded_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
-                    )
-                } else {
-                    excludedApps.forEachIndexed { index, (pkg, app) ->
-                        ExcludedAppRow(
-                            packageName = pkg,
-                            app = app,
-                            onRemove = { onExcludedChange(pkg, false) }
-                        )
-                        if (index < excludedApps.lastIndex) SettingsDivider()
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = { showAppPicker = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.smart_actions_add_excluded_app))
-            }
+            AppListSection(
+                title = stringResource(R.string.smart_actions_group_excluded),
+                description = stringResource(R.string.smart_actions_excluded_desc),
+                empty = stringResource(R.string.smart_actions_excluded_empty),
+                removeLabel = stringResource(R.string.cd_smart_actions_remove_excluded),
+                packageNames = config.excludedPackages, apps = apps,
+                onAdd = { picking = Picking.EXCLUDED }, onRemove = { onExcludedChange(it, false) }
+            )
 
             Spacer(Modifier.height(16.dp))
         }
     }
 
-    if (showAppPicker) {
-        ExcludeAppPickerSheet(
+    picking?.let { list ->
+        val isTrip = list == Picking.TRIP
+        AppPickerSheet(
+            title = stringResource(if (isTrip) R.string.trip_apps_pick else R.string.smart_actions_pick_app_title),
+            allPicked = stringResource(if (isTrip) R.string.trip_apps_all else R.string.smart_actions_all_apps_excluded),
             apps = apps,
-            excludedPackages = config.excludedPackages,
+            pickedPackages = if (isTrip) tripApps else config.excludedPackages,
             onAppSelected = { pkg ->
-                onExcludedChange(pkg, true)
-                showAppPicker = false
+                if (isTrip) onTripAppChange(pkg, true) else onExcludedChange(pkg, true)
+                picking = null
             },
-            onDismiss = { showAppPicker = false }
+            onDismiss = { picking = null }
         )
+    }
+}
+
+/** The list an app is being added to. */
+private enum class Picking { TRIP, EXCLUDED }
+
+@Composable
+private fun AppListSection(
+    title: String, description: String, empty: String, removeLabel: String,
+    packageNames: Set<String>, apps: List<AppInfo>,
+    onAdd: () -> Unit, onRemove: (String) -> Unit
+) {
+    Spacer(Modifier.height(24.dp))
+    SectionTitle(title)
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = description,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(12.dp))
+    SettingsCard {
+        if (packageNames.isEmpty()) {
+            Text(
+                text = empty,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+            )
+        } else {
+            packageNames.forEachIndexed { index, pkg ->
+                PickedAppRow(pkg, apps.find { it.packageName == pkg }, removeLabel, onRemove = { onRemove(pkg) })
+                if (index < packageNames.size - 1) SettingsDivider()
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Outlined.Add, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.smart_actions_add_excluded_app))
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ExcludeAppPickerSheet(
+private fun AppPickerSheet(
+    title: String,
+    allPicked: String,
     apps: List<AppInfo>,
-    excludedPackages: Set<String>,
+    pickedPackages: Set<String>,
     onAppSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -289,8 +313,8 @@ private fun ExcludeAppPickerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusManager = LocalFocusManager.current
 
-    val availableApps = remember(apps, excludedPackages, searchQuery) {
-        apps.filter { it.packageName !in excludedPackages }
+    val availableApps = remember(apps, pickedPackages, searchQuery) {
+        apps.filter { it.packageName !in pickedPackages }
             .filter {
                 searchQuery.isBlank() ||
                     it.name.contains(searchQuery, ignoreCase = true) ||
@@ -310,7 +334,7 @@ private fun ExcludeAppPickerSheet(
                 .padding(top = 24.dp)
         ) {
             Text(
-                text = stringResource(R.string.smart_actions_pick_app_title),
+                text = title,
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.padding(horizontal = 24.dp)
             )
@@ -365,7 +389,7 @@ private fun ExcludeAppPickerSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = stringResource(R.string.smart_actions_all_apps_excluded),
+                        text = allPicked,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -467,9 +491,10 @@ private fun SettingsDivider() {
 }
 
 @Composable
-private fun ExcludedAppRow(
+private fun PickedAppRow(
     packageName: String,
     app: AppInfo?,
+    removeLabel: String,
     onRemove: () -> Unit
 ) {
     Row(
@@ -496,7 +521,7 @@ private fun ExcludedAppRow(
         IconButton(onClick = onRemove) {
             Icon(
                 Icons.Outlined.Close,
-                contentDescription = stringResource(R.string.cd_smart_actions_remove_excluded),
+                contentDescription = removeLabel,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -544,6 +569,8 @@ private fun SmartActionsSettingsPreview() {
             onTypeChange = { _, _ -> },
             onHideOtpChange = {},
             onExcludedChange = { _, _ -> },
+            tripApps = setOf("com.example.rides"),
+            onTripAppChange = { _, _ -> },
             onBack = {}
         )
     }

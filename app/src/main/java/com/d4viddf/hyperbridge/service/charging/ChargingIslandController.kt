@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.service.charging
 
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
@@ -72,6 +73,8 @@ class ChargingIslandController(
     private var pollJob: Job? = null
     private var hideJob: Job? = null
     private val announcement = ChargingAnnouncement(VISIBLE_MS)
+    /** Given to the capsule since it was plugged in. If it is no longer there, the user swiped it away. */
+    private var wasShown = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -99,6 +102,12 @@ class ChargingIslandController(
             }
         }
         scope.launch {
+            CapsuleIslands.active.collect {
+                mutex.withLock { shownState = null }
+                refresh()
+            }
+        }
+        scope.launch {
             preferences.chargingIslandLockscreenFlow.collectLatest { show ->
                 lockscreenEnabled = show
                 refresh()
@@ -121,6 +130,7 @@ class ChargingIslandController(
 
     fun stop() {
         enabled = false
+        wasShown = false
         unregisterReceiver()
         pollJob?.cancel()
         pollJob = null
@@ -230,7 +240,9 @@ class ChargingIslandController(
         if (recheckLockscreen && lockscreenShownState != null && !lockscreenIslandAlive()) {
             lockscreenShownState = null
         }
-        val state = currentState()
+        val onCapsule = CapsuleIslands.active.value
+        // What is not shown would only make it draw again.
+        val state = currentState()?.let { if (onCapsule && !design.showDetails) it.copy(watts = null, minutesToFull = null) else it }
         val announcing = announcement.isVisible(state != null, SystemClock.elapsedRealtime())
         if (state == null) {
             clear()
@@ -241,23 +253,25 @@ class ChargingIslandController(
             return@withLock
         }
         if (!announcing) {
+            // From here on the battery broadcasts are enough.
             pollJob?.cancel()
             pollJob = null
-            if (notificationPosted) {
-                notificationPosted = false
-                shownState = null
+            if (!onCapsule) {
+                withdraw()
+                setReportedActive(false)
+                return@withLock
             }
-            cancelIsland()
-            return@withLock
-        }
-        ensurePolling()
-        if (hideJob?.isActive != true) {
+        } else ensurePolling()
+        if (announcing && hideJob?.isActive != true) {
             hideJob = scope.launch {
                 delay(VISIBLE_MS.milliseconds)
                 refresh()
             }
         }
-        if (state != shownState || !notificationPosted) render(state)
+        val isSwipedAway = wasShown && !CapsuleIslands.contains(NOTIFICATION_ID)
+        if (!isSwipedAway && (state != shownState || !notificationPosted)) render(state)
+        // It no longer takes the place of the permanent island.
+        if (!announcing) setReportedActive(false)
     }
 
     private fun ensurePolling() {
@@ -297,6 +311,7 @@ class ChargingIslandController(
         ShizukuManager.notifyInPlace(context, NOTIFICATION_ID, notification)
         shownState = state
         notificationPosted = true
+        wasShown = true
         setReportedActive(true)
     }
 
@@ -311,11 +326,7 @@ class ChargingIslandController(
         if (state != lockscreenShownState) postLockscreenIsland(state)
         // With the regular island still posted SystemUI keeps it first in line and hides the
         // whole island on the keyguard, so withdraw it until unlock (USER_PRESENT reposts it).
-        if (notificationPosted) {
-            ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
-            notificationPosted = false
-            shownState = null
-        }
+        withdraw()
         setReportedActive(true)
         return true
     }
@@ -360,12 +371,21 @@ class ChargingIslandController(
         recentCurrentSamples.clear()
         shownState = null
         notificationPosted = false
+        wasShown = false
         cancelIsland()
         cancelLockscreenIsland()
     }
 
+    /** Takes it from HyperOS. The capsule keeps it for when it is back, so it does not arrive again. */
+    private fun withdraw() {
+        if (!notificationPosted) return
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        notificationPosted = false
+        shownState = null
+    }
+
     private fun cancelIsland() {
-        if (!reportedActive) return
+        if (!reportedActive && !CapsuleIslands.contains(NOTIFICATION_ID)) return
         ShizukuManager.cancelInPlace(context, NOTIFICATION_ID)
         setReportedActive(false)
     }

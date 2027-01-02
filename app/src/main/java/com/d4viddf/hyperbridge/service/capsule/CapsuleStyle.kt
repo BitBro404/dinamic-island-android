@@ -42,6 +42,8 @@ data class CapsuleStyle(
     val notices: NoticeStyle = NoticeStyle(),
     /** With a text next to the camera. Null: a bit more than [width]. */
     val wideWidth: Int? = null,
+    /** What arrives goes back to [width] after a moment. */
+    val contracts: Boolean = true,
     /** Of the open card: percent of the normal width, and distance from its place in dp. */
     val openWidth: Int = 100,
     val openX: Int = 0,
@@ -188,16 +190,18 @@ enum class CapsuleTint(val labelRes: Int) {
 
 /** A change of the system that two icons can tell. */
 enum class CapsuleEvent {
-    ON, OFF, CHARGING;
+    ON, OFF, CHARGING, HOTSPOT;
 
     companion object {
         const val TYPE_ON = "EVENT_ON"
         const val TYPE_OFF = "EVENT_OFF"
+        const val TYPE_HOTSPOT = "HOTSPOT"
 
         fun of(type: String?, isCharging: Boolean): CapsuleEvent? = when {
             isCharging -> CHARGING
             type == TYPE_ON -> ON
             type == TYPE_OFF -> OFF
+            type == TYPE_HOTSPOT -> HOTSPOT
             else -> null
         }
     }

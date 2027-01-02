@@ -1,6 +1,8 @@
 package com.d4viddf.hyperbridge.service
 
+import android.app.PendingIntent
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.core.app.NotificationCompat
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.service.capsule.CapsuleEvent
@@ -32,15 +34,21 @@ class BriefIsland(
     private var hideJob: Job? = null
     private var shown = false
 
-    /** [percent] draws a ring, red from 20 % down; without it the detail text takes its place. */
-    fun show(emoji: String, title: String, detail: String, percent: Int?) {
+    /**
+     * [percent] draws a ring, red from 20 % down; without it [pill] takes its place. [picture] goes instead of the
+     * emoji, and a tap sends [open].
+     */
+    fun show(
+        emoji: String, title: String, detail: String, percent: Int?,
+        pill: String = detail, picture: Bitmap? = null, open: PendingIntent? = null
+    ) {
         val color = if (percent != null && percent <= LOW_BATTERY) RED else GREEN
         val builder = HyperIslandNotification.Builder(context, business, title)
         builder.setEnableFloat(false)
         builder.setIslandFirstFloat(false)
         builder.setShowNotification(false)
         builder.setIslandConfig(timeout = (VISIBLE_MS / 1000).toInt(), dismissible = true, highlightColor = color)
-        builder.addPicture(HyperPicture(PIC, emojiBitmap(emoji)))
+        builder.addPicture(HyperPicture(PIC, picture ?: emojiBitmap(emoji)))
         builder.addPicture(getTransparentPicture(PIC_BADGE_BLANK))
         builder.setBackground(picKey = null, color = BLACK, type = 1)
         builder.setChatInfo(
@@ -52,7 +60,7 @@ class BriefIsland(
         } else {
             builder.setBigIslandInfo(
                 left = ImageTextInfoLeft(1, PicInfo(1, PIC), TextInfo("", "")),
-                right = ImageTextInfoRight(type = 2, textInfo = TextInfo(detail, ""))
+                right = ImageTextInfoRight(type = 2, textInfo = TextInfo(pill, ""))
             )
         }
         builder.setSmallIsland(PIC)
@@ -61,6 +69,7 @@ class BriefIsland(
             .setSmallIcon(R.drawable.ic_charging_bolt)
             .setContentTitle(title)
             .setContentText(detail)
+            .setContentIntent(open)
             .setSilent(true)
             .setTimeoutAfter(VISIBLE_MS)
             .addExtras(builder.buildResourceBundle())

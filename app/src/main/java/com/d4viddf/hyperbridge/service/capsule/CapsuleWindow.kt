@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import androidx.compose.runtime.mutableLongStateOf
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
@@ -50,12 +51,16 @@ class CapsuleWindow(
     /** 1 when the user swiped to the next one, -1 to the one before, 0 for the rest. */
     private var chosenStep = 0
     private var barHeight = 0
+    /** Who goes first, as the user wants it. */
+    var order by mutableStateOf<List<NoticeLevel>>(NoticeLevel.entries)
+    /** Only moves on when something new has had its moment, so a card that is open is not taken away meanwhile. */
+    private var now by mutableLongStateOf(SystemClock.elapsedRealtime())
 
     private fun List<CapsuleIsland>.forPolicy() = map { CapsulePolicy.Island(it.id, it.since, it.level) }
 
     /** What there is to show, the one in front first. */
     private fun slots(music: NowPlaying?, islands: List<CapsuleIsland>, hasWeather: Boolean): List<CapsulePolicy.Slot> =
-        CapsulePolicy.lead(islands.forPolicy(), music?.since, hasWeather, chosen, chosenAt)
+        CapsulePolicy.lead(islands.forPolicy(), music?.since, hasWeather, chosen, chosenAt, order, now)
 
     private fun slots() = slots(nowPlaying.current.value, CapsuleIslands.state.value.islands, WeatherSource.latest.value != null)
 
@@ -107,7 +112,8 @@ class CapsuleWindow(
                     onResize = ::resize,
                     onAnnounce = ::announce,
                     onAnnounceEnd = { if (isAnnouncing) collapse() },
-                    onDismiss = ::dismiss
+                    onDismiss = ::dismiss,
+                    onSettled = { now = SystemClock.elapsedRealtime() }
                 )
             }
         }
@@ -162,7 +168,9 @@ class CapsuleWindow(
         val isWide = when (slots.first().kind) {
             CapsulePolicy.Kind.MUSIC -> nowPlaying.current.value?.isWide(style) == true
             CapsulePolicy.Kind.WEATHER -> isWeatherWide(style)
-            CapsulePolicy.Kind.ISLAND -> CapsuleIslands.state.value.islands.firstOrNull { it.id == slots.first().id }?.isWide(style) == true
+            CapsulePolicy.Kind.ISLAND -> CapsuleIslands.state.value.islands.let { all ->
+                all.firstOrNull { it.id == slots.first().id }?.atRest(style, all)?.isWide(style) == true
+            }
         }
         val (left, right) = style.edges(screen, isWide)
         val at = x / metrics.density
@@ -183,9 +191,16 @@ class CapsuleWindow(
         if (front.kind == CapsulePolicy.Kind.ISLAND) dismiss(front.id, delete) else switch()
     }
 
+    /** A swipe to a side: goes to the next one, or takes away the only one there is unless it is still going on. */
+    fun browse(step: Int) {
+        if (switch(step)) return
+        val front = slots().firstOrNull() ?: return
+        if (CapsuleIslands.state.value.islands.none { it.id == front.id && it.stays }) dismissFront(delete = true)
+    }
+
     /** [step] is 1 for the next one and -1 for the one before. @return false when there is nothing else. */
     fun switch(step: Int = 1): Boolean {
-        val order = CapsulePolicy.order(CapsuleIslands.state.value.islands.forPolicy(), nowPlaying.current.value?.since, WeatherSource.latest.value != null)
+        val order = CapsulePolicy.order(CapsuleIslands.state.value.islands.forPolicy(), nowPlaying.current.value?.since, WeatherSource.latest.value != null, order)
         choose(CapsulePolicy.next(order, slots().firstOrNull(), step) ?: return false, step)
         return true
     }

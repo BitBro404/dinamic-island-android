@@ -5,6 +5,7 @@ import android.app.Notification
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.integration.xiaomi.HyperIslandProtocolOptions
 import com.d4viddf.hyperbridge.integration.xiaomi.KEYGUARD_ISLAND_PROPERTY
@@ -33,18 +34,22 @@ class PaymentIslandController(
     fun onSourceNotificationPosted(sbn: StatusBarNotification): Boolean {
         val source = sbn.notification
         val isSummary = source.flags and Notification.FLAG_GROUP_SUMMARY != 0
-        if (!PaymentNotice.isPurchase(sbn.packageName, source.channelId, isSummary)) return false
-        val notice = PaymentNotice.parse(
-            source.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
-            source.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        )
-        show(notice, source)
+        val title = source.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = source.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        if (PaymentNotice.isPurchase(sbn.packageName, source.channelId, isSummary)) {
+            show(PaymentNotice.parse(title, text), sbn, context.getString(R.string.payment_island_notice), isPurchase = true)
+        } else if (PaymentNotice.isMovement(sbn.packageName, title, text, isSummary)) {
+            val app = runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(sbn.packageName, 0)).toString() } }.getOrDefault("")
+            val detail = listOf(title, text).filter { it.isNotBlank() }.joinToString(" · ")
+            show(PaymentNotice.parse(app, detail), sbn, app, isPurchase = false)
+        } else return false
         return true
     }
 
-    private fun show(notice: PaymentNotice, source: Notification) {
+    /** [app] is all it says while the phone is locked, unless it is a purchase that went well. */
+    private fun show(notice: PaymentNotice, source: StatusBarNotification, app: String, isPurchase: Boolean) {
         val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-        val status = context.getString(if (notice.approved) R.string.payment_island_done else R.string.payment_island_notice)
+        val status = if (notice.approved && isPurchase) context.getString(R.string.payment_island_done) else app
         // Merchant and amount stay hidden while the phone is locked.
         val title = if (locked) status else notice.merchant.ifBlank { status }
         val detail = if (locked) "" else notice.detail
@@ -61,8 +66,11 @@ class PaymentIslandController(
             expandedTimeMs = 5
         )
         builder.addPicture(
-            if (notice.approved) getColoredPicture(PIC, R.drawable.rounded_check_circle_24, GREEN)
-            else getColoredPicture(PIC, R.drawable.ic_payment_card, "#FFFFFF")
+            when {
+                notice.approved -> getColoredPicture(PIC, R.drawable.rounded_check_circle_24, GREEN)
+                notice.rejected -> getColoredPicture(PIC, R.drawable.rounded_cancel_24, RED)
+                else -> getColoredPicture(PIC, R.drawable.ic_payment_card, "#FFFFFF")
+            }
         )
         builder.addPicture(getTransparentPicture(PIC_BADGE_BLANK))
         builder.setBackground(picKey = null, color = "#000000", type = 1)
@@ -86,12 +94,13 @@ class PaymentIslandController(
             .setSmallIcon(R.drawable.ic_payment_card)
             .setContentTitle(title)
             .setContentText(detail)
-            .setContentIntent(source.contentIntent)
+            .setContentIntent(source.notification.contentIntent)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setSilent(true)
             .setTimeoutAfter(VISIBLE_MS)
             .addExtras(builder.buildResourceBundle())
             .build()
+        notification.extras.putString(CapsuleIslands.EXTRA_SOURCE_KEY, source.key)
         notification.extras.putString(
             "miui.focus.param",
             builder.buildJsonParam(HyperIslandProtocolOptions(islandProperty = if (locked) KEYGUARD_ISLAND_PROPERTY else 1))
@@ -118,6 +127,7 @@ class PaymentIslandController(
         private const val PIC = "payment_icon"
         private const val PIC_BADGE_BLANK = "payment_badge_blank"
         private const val GREEN = "#34C759"
+        private const val RED = "#FF3B30"
         private const val GREY = "#8E8E93"
         private const val VISIBLE_MS = 8_000L
     }

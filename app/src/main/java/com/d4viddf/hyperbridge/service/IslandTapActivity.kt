@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.service
 
+import com.d4viddf.hyperbridge.util.openSource
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Intent
@@ -25,8 +26,8 @@ class IslandTapActivity : Activity() {
         val originalIntent = intent.getParcelableExtra<PendingIntent>(EXTRA_ORIGINAL_INTENT)
         try {
             originalIntent?.sendAllowingBackgroundLaunch()
-        } catch (e: PendingIntent.CanceledException) {
-            Log.e("HyperBridge", "PendingIntent canceled", e)
+        } catch (_: PendingIntent.CanceledException) {
+            Log.w("HyperBridge", "The notification changed, opening what it points to now: ${openSource(intent.getStringExtra(EXTRA_SBN_KEY))}")
         }
 
         sendBroadcast(Intent(ACTION_ISLAND_CLICKED).apply {

@@ -105,17 +105,6 @@
 
 
     <string name="island_behavior">Island Behavior</string>
-    <string name="limit_strategy">Limit Strategy</string>
-    <string name="limit_desc">What happens when you reach 9 islands?</string>
-    <string name="mode_fcfs_title">First Come, First Served</string>
-    <string name="mode_fcfs_desc">Keeps the first 9 apps. New apps are ignored until space opens.</string>
-    <string name="mode_recent_title">Most Recent (Default)</string>
-    <string name="mode_recent_desc">New notifications replace the oldest ones.</string>
-    <string name="mode_priority_title">Custom Priority</string>
-    <string name="mode_priority_desc">Define which types (e.g. Calls) are more important.</string>
-    <string name="priority_order">Priority Order</string>
-    <string name="priority_order_desc">High priority (Top) replaces Low priority (Bottom).</string>
-    <string name="configure_order">Configure apps order</string>
 
     <string name="global_settings">Global Settings</string>
     <string name="island_appearance">Island Appearance</string>
@@ -144,8 +133,6 @@
 
     <string name="title_0_1_0">The Expressive Update</string>
 
-    <string name="priority_edu_title">Control the Island</string>
-    <string name="priority_edu_desc">Choose how the island should behave when multiple notifications are active at the same time.</string>
 
     <string name="badge_new">NEW</string>
 

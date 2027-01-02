@@ -14,12 +14,13 @@ class ThemesAndCardsTest {
 
     @Test
     fun aThemeKeepsThePlaceAndTheColorsOfTheApps() {
-        val mine = CapsuleStyle(width = 40, height = 110, offsetX = 5, offsetY = 3, wavy = true, notices = NoticeStyle(appColors = mapOf("a" to "#FF00FF00")))
+        val mine = CapsuleStyle(width = 40, height = 110, offsetX = 5, offsetY = 3, wavy = true, contracts = false, notices = NoticeStyle(appColors = mapOf("a" to "#FF00FF00")))
         val new = CapsuleTheme.RETRO.on(mine)
         assertEquals(listOf(40, 110, 5, 3), listOf(new.width, new.height, new.offsetX, new.offsetY))
         assertEquals(mine.notices.appColors, new.notices.appColors)
         assertEquals(CapsuleTheme.RETRO.style.corners, new.corners)
         assertEquals(false, new.wavy)
+        assertEquals(false, new.contracts)
     }
 
     @Test

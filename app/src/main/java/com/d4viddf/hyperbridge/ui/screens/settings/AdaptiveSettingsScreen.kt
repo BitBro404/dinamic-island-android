@@ -74,7 +74,6 @@ enum class SettingsDestination {
     DISCOUNT_KEYWORDS,
     NAV_CUSTOMIZATION,
     REPLY_CUSTOMIZATION,
-    APP_PRIORITY,
     BLOCKLIST_APPS,
     IMPORT_PREVIEW
 }
@@ -550,10 +549,7 @@ private fun RenderSettingsDestination(
         }
 
         SettingsDestination.BEHAVIOR -> {
-            PrioritySettingsScreen(
-                onBack = onBack,
-                onNavigateToPriorityList = { onNavigate(SettingsDestination.APP_PRIORITY) }
-            )
+            AppLevelsScreen(onBack = onBack)
         }
 
         SettingsDestination.GLOBAL_BLOCKLIST -> {
@@ -634,10 +630,6 @@ private fun RenderSettingsDestination(
 
         SettingsDestination.REPLY_CUSTOMIZATION -> {
             GlobalReplyCustomizationScreen(onBack = onBack)
-        }
-
-        SettingsDestination.APP_PRIORITY -> {
-            AppPriorityScreen(onBack = onBack)
         }
 
         SettingsDestination.BLOCKLIST_APPS -> {

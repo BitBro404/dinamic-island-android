@@ -10,7 +10,7 @@ import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.ui.screens.home.HomeScreen
 import com.d4viddf.hyperbridge.ui.screens.onboarding.OnboardingScreen
 import com.d4viddf.hyperbridge.ui.screens.settings.AppConfigScreen
-import com.d4viddf.hyperbridge.ui.screens.settings.AppPriorityScreen
+import com.d4viddf.hyperbridge.ui.screens.settings.AppLevelsScreen
 import com.d4viddf.hyperbridge.ui.screens.settings.BackupSettingsScreen
 import com.d4viddf.hyperbridge.ui.screens.settings.BlocklistAppListScreen
 import com.d4viddf.hyperbridge.ui.screens.settings.BugReportScreen
@@ -24,7 +24,6 @@ import com.d4viddf.hyperbridge.ui.screens.settings.ImportPreviewScreen
 import com.d4viddf.hyperbridge.ui.screens.settings.IslandSettingsScreen
 import com.d4viddf.hyperbridge.ui.screens.settings.LicensesScreen
 import com.d4viddf.hyperbridge.ui.screens.settings.NavCustomizationScreen
-import com.d4viddf.hyperbridge.ui.screens.settings.PrioritySettingsScreen
 import com.d4viddf.hyperbridge.ui.screens.settings.SetupHealthScreen
 import com.d4viddf.hyperbridge.util.BackupManager
 import kotlinx.coroutines.CoroutineScope
@@ -131,13 +130,7 @@ fun mainNavGraph(
         LicensesScreen(onBack = { navigator.goBack() })
     }
     entry<Screen.Behavior> {
-        PrioritySettingsScreen(
-            onBack = { navigator.goBack() },
-            onNavigateToPriorityList = { navigator.navigate(Screen.AppPriority) }
-        )
-    }
-    entry<Screen.AppPriority> {
-        AppPriorityScreen(onBack = { navigator.goBack() })
+        AppLevelsScreen(onBack = { navigator.goBack() })
     }
     entry<Screen.History> {
         ChangelogHistoryScreen(onBack = { navigator.goBack() })

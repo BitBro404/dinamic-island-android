@@ -2457,4 +2457,6 @@
     <string name="notice_level_social">Messages and social</string>
     <string name="notice_level_google">Google</string>
     <string name="notice_level_system">The rest</string>
+    <string name="hide_social_ads">Hide ads from social apps</string>
+    <string name="hide_social_ads_desc">Suggested videos, offers and reminders from TikTok, Facebook and Instagram stay in the shade</string>
 </resources>

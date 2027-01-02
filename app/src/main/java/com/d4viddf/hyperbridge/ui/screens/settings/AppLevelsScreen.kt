@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Android
@@ -22,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -38,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
@@ -55,6 +58,7 @@ fun AppLevelsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val preferences = remember { AppPreferences(context) }
     val enabled by preferences.allowedPackagesFlow.collectAsState(initial = null)
+    val hidesAds by preferences.hideSocialAdsFlow.collectAsState(initial = true)
     val chosen by preferences.noticeLevelsFlow.collectAsState(initial = emptyMap())
     /** Null while the names are read. */
     val apps by produceState<List<Pair<String, String>>?>(null, enabled) {
@@ -91,6 +95,14 @@ fun AppLevelsScreen(onBack: () -> Unit) {
                 Text(
                     stringResource(R.string.app_levels_help), Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.hide_social_ads)) },
+                    supportingContent = { Text(stringResource(R.string.hide_social_ads_desc)) },
+                    trailingContent = { Switch(checked = hidesAds, onCheckedChange = null) },
+                    modifier = Modifier.toggleable(hidesAds, role = Role.Switch) { scope.launch { preferences.setHideSocialAds(it) } }
                 )
             }
             items(shown, key = { it.first }) { (packageName, label) ->

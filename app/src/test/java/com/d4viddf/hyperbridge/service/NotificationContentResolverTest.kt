@@ -125,4 +125,18 @@ class NotificationContentResolverTest {
         assertFalse(isOwnReply(mine))
         assertFalse(isOwnReply(mine, mine))
     }
+
+    @Test
+    fun anAnswerInAnAppWithoutMessagesIsToldByItsHistory() {
+        assertTrue(NotificationContentResolver.isOwnReply(emptyList(), hasReplyHistory = true))
+        assertFalse(NotificationContentResolver.isOwnReply(emptyList(), hasReplyHistory = false))
+    }
+
+    @Test
+    fun whatArrivedSinceTheLastAnswerIsUnread() {
+        assertEquals(3, NotificationContentResolver.unread(listOf(theirs, theirs, theirs)))
+        assertEquals(1, NotificationContentResolver.unread(listOf(theirs, theirs, mine, theirs)))
+        assertEquals(0, NotificationContentResolver.unread(listOf(theirs, mine)))
+        assertEquals(0, NotificationContentResolver.unread(emptyList()))
+    }
 }

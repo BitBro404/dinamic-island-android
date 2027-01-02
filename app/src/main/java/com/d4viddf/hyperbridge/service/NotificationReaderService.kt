@@ -1008,6 +1008,9 @@ class NotificationReaderService : NotificationListenerService() {
         removeOriginalSource(sbn.key)
     }
 
+    /** The notification as it is now: an app that updates its own cancels the intents of the one before. */
+    fun currentSource(sourceKey: String): Notification? = activeNotificationsOrNull()?.firstOrNull { it.key == sourceKey }?.notification
+
     /** The island behind a notification of another app, while it is there. */
     fun islandOf(sourceKey: String): ActiveIsland? = activeIslands[sourceToLogicalKeys[sourceKey] ?: sourceKey]
 
@@ -1691,7 +1694,9 @@ class NotificationReaderService : NotificationListenerService() {
     }
 
     private fun isOwnReply(notification: Notification): Boolean = NotificationContentResolver.isOwnReply(
-        extractMessageContent(notification), hasReplyHistory = notification.extras.containsKey(Notification.EXTRA_REMOTE_INPUT_HISTORY)
+        extractMessageContent(notification),
+        // The key is there with nothing in it until the user answers.
+        hasReplyHistory = !notification.extras.getCharSequenceArray(Notification.EXTRA_REMOTE_INPUT_HISTORY).isNullOrEmpty()
     )
 
     private fun extractMessageContent(notification: Notification): List<MessageContentCandidate> {
@@ -1856,6 +1861,11 @@ class NotificationReaderService : NotificationListenerService() {
 
             if (isJunkNotification(sbn, resolvedContent)) {
                 DiagnosticsStore.record(typeBeforeRules.name, "ignored", sbn.packageName, "junk-or-empty")
+                return
+            }
+
+            if (SocialAds.isAd(sbn.packageName, sbn.notification.channelId) && preferences.hidesSocialAdsSync()) {
+                DiagnosticsStore.record(typeBeforeRules.name, "ignored", sbn.packageName, "social-ad")
                 return
             }
 
@@ -2233,6 +2243,7 @@ class NotificationReaderService : NotificationListenerService() {
                 builder.extras.putString(EXTRA_ORIGINAL_KEY, sbn.key)
                 builder.extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
                 builder.extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, NoticeLevel.isPermanent(type, sbn.isOngoing))
+                builder.extras.putInt(CapsuleIslands.EXTRA_UNREAD, NotificationContentResolver.unread(extractMessageContent(sbn.notification)))
                 bridgeVisibility?.let { builder.setVisibility(it) }
 
                 val actualProgress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
@@ -2847,6 +2858,9 @@ class NotificationReaderService : NotificationListenerService() {
                     NotificationType.PROGRESS
                 }
             }
+            NoticeLevel.isSocialMessage(
+                sbn.packageName, sbn.isOngoing, isGroupSummary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
+            ) -> NotificationType.MESSAGE
             else -> NotificationType.STANDARD
         }
     }
@@ -2907,6 +2921,7 @@ class NotificationReaderService : NotificationListenerService() {
         extras.putString(EXTRA_ORIGINAL_KEY, sbn.key)
         extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
         extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, NoticeLevel.isPermanent(type, sbn.isOngoing))
+        extras.putInt(CapsuleIslands.EXTRA_UNREAD, NotificationContentResolver.unread(extractMessageContent(sbn.notification)))
         builder.addExtras(extras)
         builder.addExtras(data.resources)
         lockscreenVisibility?.let { builder.setVisibility(it) }

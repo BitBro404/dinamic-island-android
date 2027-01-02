@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import com.d4viddf.hyperbridge.util.openSource
 import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
@@ -163,6 +164,8 @@ private fun RowScope.NoticeSide(island: CapsuleIsland, isLeft: Boolean, side: Si
     }
     // The clock and the progress are the point of their notices, so they always stay.
     right?.takeIf { hasText || clock != null }?.let { RestText(it, size, TextAlign.End, Modifier.weight(1f, fill = false), notices.scrolls && clock == null, color) }
+    // Apart from the name, so a long one is cut and this is not.
+    content.count?.takeIf { hasText }?.let { RestText(it, size, TextAlign.End, color = color) }
     if (content.progress != null && clock == null) Ring(content.progress, island.readableAccent(), height * 0.5f * side.iconSize / 100)
     else if (isPhoto && clock == null) Picture(island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic], picture, shape)
     else if (right == null) Picture(island.pictures[content.rightPic], picture, shape)
@@ -325,7 +328,9 @@ internal fun clockText(clock: IslandClock?): String? {
 /** [onClose] runs for the islands that end when they are opened: HyperOS removes those itself. */
 internal fun openIsland(context: Context, island: CapsuleIsland, onClose: () -> Unit) {
     val closes = island.notification.flags and Notification.FLAG_AUTO_CANCEL != 0
-    if (send(context, island.notification.contentIntent) && closes) onClose()
+    val isOpen = send(context, island.notification.contentIntent) ||
+        context.openSource(island.notification.extras.getString(CapsuleIslands.EXTRA_SOURCE_KEY))
+    if (isOpen && closes) onClose()
 }
 
 /** @return false when the app behind it is gone. */

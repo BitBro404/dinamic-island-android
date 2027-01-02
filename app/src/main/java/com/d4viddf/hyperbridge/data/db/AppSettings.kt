@@ -18,6 +18,7 @@ object SettingsKeys {
     const val LAST_VERSION = "last_version_code"
     const val ALLOWED_PACKAGES = "allowed_packages"
     const val NOTICE_LEVELS = "notice_levels"
+    const val HIDE_SOCIAL_ADS = "hide_social_ads"
     const val FEATURED_PERMISSION_WARNING = "featured_permission_warning"
     const val FLOATING_SETUP_NOTICE_PENDING = "floating_setup_notice_pending"
     const val FLOATING_SETUP_CONFIRMED_PACKAGES = "floating_setup_confirmed_packages"

@@ -686,3 +686,120 @@ Estado (2027-01-01): 869 pruebas, 0 fallos.
 
 Estado (2027-01-01): programado e instalado en `feat/app-levels`, sin commit. 877 pruebas, 0 fallos.
 - Falta que el usuario pruebe la pantalla "Nivel de las apps". El asistente inicial se revisó en el código, no se recorrió: exige borrar los datos de la app.
+
+## Las demás redes sociales se comportan como WhatsApp (aprobado, 2027-01-01)
+
+Objetivo: que los avisos de Telegram, TikTok, Facebook e Instagram sigan el mismo recorrido que los de WhatsApp.
+
+### Hechos
+- En el teléfono están Telegram, TikTok, Facebook Lite e Instagram Lite, y las cuatro publicaron avisos hoy.
+- La app distingue mensajes (`MESSAGE`) de avisos normales (`STANDARD`) por la categoría `msg` o la plantilla `MessagingStyle`. Los chats de WhatsApp las llevan; los avisos de TikTok vistos en el teléfono, ninguna.
+- Un `STANDARD` se trata distinto en cuatro puntos:
+  1. Al tocarlo, la isla no se cierra ni se quita el aviso original: eso solo lo hace `IslandTapActivity`, reservado a `MESSAGE` (`postStandardNotification`). La isla se publica sin `FLAG_AUTO_CANCEL`, así que `openIsland` tampoco la cierra.
+  2. Si la app reutiliza el mismo aviso para algo nuevo, cuenta como retoque (`IslandUpdateResolver`): no vuelve a ponerse delante.
+  3. No usa el color de mensajes (`CapsuleTint.of`).
+  4. Una respuesta escrita en la barra no cierra la isla: `isOwnReply` exige `MESSAGE` y `MessagingStyle`.
+- `isMessagingEvent` tiene una excepción fija solo para WhatsApp (`WHATSAPP_PACKAGES`).
+- La clave `android.remoteInputHistory` existe con valor nulo en avisos sin responder: hay que mirar que tenga contenido, no que exista.
+
+### Supuestos por comprobar
+- Forma de los avisos de Facebook Lite, Instagram Lite y Telegram: no había ninguno visible al analizar.
+- Que las cuatro estén activadas en la app. `enableKnownAppsOnce` las activó una sola vez; si se apagaron después, siguen apagadas.
+
+### Diseño
+- Un aviso normal de una app de nivel "Mensajes y redes" se trata como `MESSAGE`, salvo si es permanente o resumen de grupo. Se decide en `detectNotificationType`, así que los cuatro puntos se corrigen a la vez.
+- Cuenta el nivel de fábrica, no el que elija el usuario: mover una app de nivel cambia su orden, no su forma.
+- Una respuesta con historial no vacío cierra la isla aunque la app no use `MessagingStyle`.
+
+### Tareas
+- [x] 110. Función pura en `NoticeLevel` y su uso en `detectNotificationType`. Pruebas: las cuatro apps y WhatsApp sí; permanente, resumen de grupo y app de otro nivel no
+- [x] 111. `isOwnReply` con historial no vacío sin `MessagingStyle`. Pruebas: vacío o nulo no cierra, con contenido sí, WhatsApp igual que ahora (110)
+- [x] 112. Registro temporal con `Log.w` (app, tipo y resultado, nunca texto) para ver en el teléfono qué pasa con un aviso real de cada app; corregir lo que salga y retirarlo (110, 111)
+- [~] 113. Suite, `assembleRelease`, instalación y prueba en el teléfono (112)
+  Visto 2027-01-01: mensajes reales de WhatsApp, Facebook e Instagram salen en la isla. Falta un mensaje de Telegram y otro de TikTok.
+
+### Criterios de aceptación
+- Un aviso de cada app sale en la píldora pequeña con su icono y nombre, vuelve delante si llega otro y se cierra al tocarlo.
+- WhatsApp se comporta igual que ahora.
+
+### Riesgos
+- Los videos recomendados de TikTok y las sugerencias de Facebook también contarán como mensajes: mismo color y orden que un chat.
+- Afecta también a X, Snapchat, LinkedIn, Discord, Reddit y Pinterest, que son del mismo nivel.
+- Un traductor propio que apunte a avisos `STANDARD` de estas apps dejaría de aplicarse.
+
+### Exclusiones
+- Separar mensajes directos de publicidad dentro de una misma app. Sin dependencias, permisos ni cambios de esquema.
+
+Verificación: `testDebugUnitTest`, `assembleRelease` y un aviso real por app. Siguiente paso: un mensaje real de Telegram y otro de TikTok (113); el registro temporal ya se retiró.
+
+## Filtrar la publicidad de las redes (aprobado, 2027-01-01)
+
+Objetivo: que la isla muestre lo personal de las redes y deje en la barra lo promocional.
+
+### Hechos (canales leídos en el teléfono)
+- TikTok, Facebook Lite e Instagram Lite separan sus avisos por canal, con identificadores fijos. Instagram les añade `__device__` y un código; Facebook, `_SV`; TikTok, `_associated_N`. Se comparan por el principio.
+- El nombre visible del canal cambia con el idioma, así que no sirve para filtrar.
+- Instagram publica un aviso del canal `badging` cerca de varios de sus mensajes directos, y Facebook uno de `110_foreground_service`. No son mensajes.
+- Telegram no tiene canales de publicidad: se queda fuera del filtro.
+
+### Diseño
+- Lista de canales promocionales por app. Lo que no esté en ella se muestra: un canal nuevo o desconocido nunca hace perder un mensaje.
+  - TikTok: `recommend_video_push`, `follow_new_video_push`, `live_push`, `audio_live_notify`.
+  - Facebook: `pymk`, `video`, `marketplace`, `memories`, `pages_you_follow`, `updates_from_friends`, `events`, `birthday`, `stages`, `community_wellness`, `DATING`, `reminders`, `badge_stale_notif`, `110_foreground_service`.
+  - Instagram: `ads`, `product_announcement`, `shopping`, `live_videos`, `igtv_video`, `first_posts`, `view_counts`, `reminders`, `badging`, `silent_badging`, `silent_tray_mobility`, `missed_notifications`, `fblite_media_upload`.
+- Siguen saliendo: mensajes y solicitudes, llamadas, comentarios, menciones, etiquetas, me gusta, seguidores, solicitudes de amistad, grupos y los canales "otros".
+- Lo filtrado no crea isla y el aviso original se queda en la barra, sin tocar.
+- Un interruptor "Ocultar publicidad de las redes" en "Nivel de las apps", encendido de fábrica. Se guarda en los ajustes que ya existen y entra en la copia de seguridad. Sin cambio de esquema.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 114. Función pura con las listas. Pruebas: cada canal promocional fuera; mensajes, comentarios, canal desconocido, canal nulo y otras apps dentro; un canal parecido (`video` frente a `video_call`) no se confunde (113)
+- [x] 115. Ajuste y su uso en `processStandardNotification`, antes de crear la isla y de quitar el original. Pruebas: encendido de fábrica, apagado, valor dañado (114)
+- [x] 116. Interruptor en `AppLevelsScreen` con textos en `values` y `values-es-rES`; copia de seguridad (115)
+- [~] 117. Suite, `assembleRelease`, instalación y prueba: un video recomendado de TikTok no sale y un mensaje directo sí (116)
+  Visto: TikTok `follow_new_video_push`, Facebook `updates_from_friends` e Instagram `badging` no salen; los mensajes de Facebook e Instagram sí. Falta un mensaje directo de TikTok.
+
+### Riesgos
+- Si una app cambia el identificador de un canal, su publicidad vuelve a salir. No se pierden mensajes.
+- El canal `other` de TikTok y Facebook mezcla cosas: se muestra, así que algo de publicidad puede colarse.
+
+### Exclusiones
+- Elegir canal por canal, otras redes (X, Snapchat, LinkedIn, Discord, Reddit, Pinterest) y quitar los avisos de la barra. Sin dependencias ni permisos nuevos.
+
+Estado: programado en `SocialAds` e instalado. 885 pruebas, 0 fallos. Siguiente paso: un mensaje directo real de TikTok (117).
+
+## Contador de mensajes y menos gasto de la onda (aprobado, 2027-01-01)
+
+### Hechos
+- WhatsApp manda en cada chat la lista de mensajes pendientes (`EXTRA_MESSAGES`): 3, 1 y 2 en los tres chats vistos. La app ya la lee en `extractMessageContent`, con quién escribió cada uno.
+- `conversationUnreadMessageCount` vale 0 en WhatsApp: no sirve.
+- Con la pantalla apagada y música sonando, `Wave` no dibuja, pero su bucle sigue despertando cada 150 ms y el medidor de sonido (`Visualizer`) sigue encendido.
+- Con la pantalla encendida, la onda gasta 1060-1450 ms de procesador cada 10 s; la meta era 850. Cada fotograma cuesta lo mismo dibuje lo que dibuje, así que solo ayuda dibujar menos veces.
+- X, Snapchat, LinkedIn, Discord, Reddit y Pinterest no están instaladas en el teléfono: no se pueden leer sus canales ni probar un filtro.
+
+### Diseño
+- Contador: mensajes seguidos de otras personas al final de la conversación, desde la última respuesta propia. Se ve desde 2: "Ana · 3". Si el nombre no cabe, se corta el nombre, nunca el número. Las apps que no mandan la lista se quedan como ahora.
+- Onda: con la pantalla apagada o en ahorro de energía se suelta el medidor y se espera sin despertar cada 150 ms. Con la pantalla encendida, el paso de la píldora pasa de 150 a 250 ms (unos 4 dibujos por segundo). La tarjeta grande no cambia.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 118. Contar los mensajes pendientes, función pura. Pruebas: varios de otros, respuesta propia en medio, uno solo, lista vacía, mensajes sin autor (112)
+- [x] 119. Llevar el número a la isla y dibujarlo en la píldora, también con nombre largo. Pruebas en `IslandContentTest` (118)
+- [x] 120. Onda: soltar el medidor y dejar de despertar con la pantalla apagada; paso de 250 ms en la píldora
+- [~] 121. Medir 10 s con pantalla encendida y 30 s apagada, antes y después. Suite, `assembleRelease`, instalación y prueba (119, 120)
+  Falta medir con música sonando, ver el contador en pantalla y repetir el toque en Instagram con el enlace cancelado.
+
+### Criterios de aceptación
+- Tres mensajes seguidos de un chat muestran "nombre · 3"; al responder, la cuenta empieza de nuevo.
+- Onda en píldora: 850 ms o menos cada 10 s. Pantalla apagada: sin despertares de la onda y medidor apagado. Al encenderla, la onda vuelve sola.
+
+### Riesgos
+- A 250 ms la onda se verá menos fluida. Si no gusta, se vuelve a 150 ms y no se alcanza la meta.
+- Una app que mande también mensajes ya leídos mostraría un número mayor. Se comprueba con Telegram.
+
+### Exclusiones
+- Filtro de publicidad para las seis redes no instaladas. Sin dependencias, permisos ni cambios de esquema.
+
+Fallo encontrado (2027-01-01 20:19): tocar un aviso de Instagram no abría la app.
+- Causa: Instagram vuelve a publicar el mismo aviso 1,2 s después en el canal `badging` y cancela el enlace anterior (`PendingIntent canceled`). La isla guardaba el viejo.
+- Solución: si el enlace ya no vale, `openSource` usa el del aviso actual y, si no, abre la app. Lo mismo al responder (`currentReply`).

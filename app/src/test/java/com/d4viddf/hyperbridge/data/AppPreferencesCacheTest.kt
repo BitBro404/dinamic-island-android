@@ -189,4 +189,13 @@ class AppPreferencesCacheTest {
         assertEquals(emptySet<String>(), preferences.enableKnownAppsOnce(listOf("a", "b")))
         assertEquals("a", fakeDao.settingsMap[SettingsKeys.ALLOWED_PACKAGES])
     }
+
+    @Test
+    fun socialAdsAreHiddenUnlessTheUserSaysSo() {
+        assertTrue(preferences.hidesSocialAdsSync())
+        preferences.putInCacheForTesting(SettingsKeys.HIDE_SOCIAL_ADS, "PLAID")
+        assertTrue(preferences.hidesSocialAdsSync())
+        preferences.putInCacheForTesting(SettingsKeys.HIDE_SOCIAL_ADS, "false")
+        assertFalse(preferences.hidesSocialAdsSync())
+    }
 }

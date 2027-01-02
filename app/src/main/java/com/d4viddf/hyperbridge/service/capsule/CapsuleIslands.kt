@@ -49,6 +49,8 @@ object CapsuleIslands {
     internal const val APP_ICON = "app_icon"
     /** It stays for as long as something is on, so it has nothing new to tell. */
     const val EXTRA_PERMANENT = "hyper_island_permanent"
+    /** How many messages wait in the chat. */
+    const val EXTRA_UNREAD = "hyper_island_unread"
     /** What the user gave to each app. It counts from the next notice. */
     @Volatile var levels: Map<String, NoticeLevel> = emptyMap()
     /** The key of the notification behind them, which carries the package of its app. */
@@ -117,7 +119,7 @@ object CapsuleIslands {
         val source = packageOf(extras.getString(EXTRA_SOURCE_KEY))
         val app = if (withPictures) source?.let { app(context, it) } else null
         val isNotice = type == NotificationType.MESSAGE.name || type == NotificationType.STANDARD.name
-        val content = (focus ?: standard(notification) ?: return null).let { if (isNotice && app?.icon != null) it.named(APP_ICON) else it }
+        val content = (focus ?: standard(notification) ?: return null).let { if (isNotice && app?.icon != null) it.named(APP_ICON, extras.getInt(EXTRA_UNREAD)) else it }
         val focusPictures = extras.getBundle("miui.focus.pics")
         val focusActions = extras.getBundle("miui.focus.actions")
         fun picture(key: String): Icon? = when {

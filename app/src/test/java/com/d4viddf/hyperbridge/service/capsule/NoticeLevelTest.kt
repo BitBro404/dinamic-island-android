@@ -63,4 +63,16 @@ class NoticeLevelTest {
         assertEquals(listOf(NotificationType.STANDARD), NotificationType.entries.filter { NoticeLevel.isPermanent(it, isOngoing = true) })
         assertEquals(emptyList<NotificationType>(), NotificationType.entries.filter { NoticeLevel.isPermanent(it, isOngoing = false) })
     }
+
+    @Test
+    fun aPlainNoticeOfASocialAppIsAMessage() {
+        listOf("com.whatsapp", "org.telegram.messenger", "com.zhiliaoapp.musically", "com.facebook.lite", "com.instagram.lite").forEach {
+            assertTrue(it, NoticeLevel.isSocialMessage(it, isOngoing = false, isGroupSummary = false))
+            assertFalse(it, NoticeLevel.isSocialMessage(it, isOngoing = true, isGroupSummary = false))
+            assertFalse(it, NoticeLevel.isSocialMessage(it, isOngoing = false, isGroupSummary = true))
+        }
+        listOf("com.google.android.gm", "com.openai.chatgpt", "com.example").forEach {
+            assertFalse(it, NoticeLevel.isSocialMessage(it, isOngoing = false, isGroupSummary = false))
+        }
+    }
 }

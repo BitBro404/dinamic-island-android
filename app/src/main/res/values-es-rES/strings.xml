@@ -2333,4 +2333,6 @@
     <string name="notice_level_social">Mensajes y redes</string>
     <string name="notice_level_google">Google</string>
     <string name="notice_level_system">Resto</string>
+    <string name="hide_social_ads">Ocultar publicidad de las redes</string>
+    <string name="hide_social_ads_desc">Los videos sugeridos, ofertas y recordatorios de TikTok, Facebook e Instagram se quedan en la barra</string>
 </resources>

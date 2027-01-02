@@ -51,6 +51,10 @@ enum class NoticeLevel(val labelRes: Int? = null) {
         /** A download, a route or a timer is also there for a while, but it moves on and has something to tell. */
         fun isPermanent(type: NotificationType, isOngoing: Boolean): Boolean = isOngoing && type == NotificationType.STANDARD
 
+        /** Many social apps do not mark their messages as such, so a plain notice of theirs counts as one. */
+        fun isSocialMessage(packageName: String, isOngoing: Boolean, isGroupSummary: Boolean): Boolean =
+            !isOngoing && !isGroupSummary && of(null, packageName) == SOCIAL
+
         val choosable = entries.filter { it.labelRes != null }
 
         fun encode(chosen: Map<String, NoticeLevel>): String = chosen.entries.joinToString(",") { "${it.key}=${it.value.name}" }

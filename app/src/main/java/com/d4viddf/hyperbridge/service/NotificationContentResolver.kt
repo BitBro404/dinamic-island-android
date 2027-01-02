@@ -18,9 +18,16 @@ data class ResolvedNotificationContent(
 
 /** Resolves display content without depending on any app-specific notification shape. */
 object NotificationContentResolver {
-    /** The app shows the conversation again with what the user just answered at the end. */
+    /**
+     * The app shows the conversation again with what the user just answered at the end. Without the messages,
+     * [hasReplyHistory] is all there is to tell.
+     */
     fun isOwnReply(messages: List<MessageContentCandidate>, hasReplyHistory: Boolean): Boolean =
-        messages.lastOrNull()?.isOwn == true && (hasReplyHistory || messages.any { !it.isOwn })
+        if (messages.isEmpty()) hasReplyHistory
+        else messages.last().isOwn && (hasReplyHistory || messages.any { !it.isOwn })
+
+    /** How many messages of the others came after the last one of the user. */
+    fun unread(messages: List<MessageContentCandidate>): Int = messages.takeLastWhile { !it.isOwn }.size
 
     fun resolve(
         title: CharSequence?,

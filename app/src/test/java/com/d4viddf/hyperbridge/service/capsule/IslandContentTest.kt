@@ -76,4 +76,12 @@ class IslandContentTest {
         val timer = chat.copy(clock = IslandClock(1, isCountdown = true))
         assertEquals(timer, timer.named("app"))
     }
+
+    @Test
+    fun onlySeveralMessagesAreCounted() {
+        assertEquals("· 3", chat.named("app", unread = 3).count)
+        assertEquals("Ana", chat.named("app", unread = 3).rightText)
+        listOf(0, 1).forEach { assertEquals(null, chat.named("app", unread = it).count) }
+        assertEquals(null, chat.copy(progress = 40).named("app", unread = 3).count)
+    }
 }

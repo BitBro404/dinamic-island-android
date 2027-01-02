@@ -42,12 +42,17 @@ data class IslandContent(
     val actions: List<Pair<String, String?>>,
     val color: String?,
     /** Seconds the card opens by itself when the island arrives; 0 when it stays closed. */
-    val opensFor: Int
+    val opensFor: Int,
+    /** How many messages wait in the chat, next to its name; null for one or none. */
+    val count: String? = null
 ) {
     /** Closed, it only tells the app, with its icon [appPic], and who or what it is about. The card keeps the rest. */
-    fun named(appPic: String): IslandContent =
+    fun named(appPic: String, unread: Int = 0): IslandContent =
         if (title == null || clock != null || progress != null) this
-        else copy(leftPic = appPic, leftText = null, rightText = title, cardPic = cardPic ?: leftPic ?: smallPic)
+        else copy(
+            leftPic = appPic, leftText = null, rightText = title, cardPic = cardPic ?: leftPic ?: smallPic,
+            count = if (unread > 1) "· $unread" else null
+        )
 
     companion object {
         private const val DEFAULT_OPEN_SECONDS = 5

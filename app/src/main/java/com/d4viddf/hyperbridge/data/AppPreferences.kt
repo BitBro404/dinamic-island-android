@@ -344,6 +344,12 @@ class AppPreferences internal constructor(
         }
     }
 
+    val hideSocialAdsFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.HIDE_SOCIAL_ADS).map { it.toBoolean(true) }
+
+    suspend fun setHideSocialAds(hide: Boolean) = save(SettingsKeys.HIDE_SOCIAL_ADS, hide.toString())
+
+    fun hidesSocialAdsSync(): Boolean = memoryCache[SettingsKeys.HIDE_SOCIAL_ADS].toBoolean(true)
+
     /** The apps the user moved to another level; the rest keep the usual one. */
     val noticeLevelsFlow: Flow<Map<String, NoticeLevel>> = dao.getSettingFlow(SettingsKeys.NOTICE_LEVELS).map(NoticeLevel::decode)
 

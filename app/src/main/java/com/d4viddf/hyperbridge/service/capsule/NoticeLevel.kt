@@ -1,10 +1,20 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.models.NotificationType
 
-/** Who gets the focus of the capsule: the first one goes before the rest, however old it is. Music and weather come after all. */
-enum class NoticeLevel {
-    CALL, WORK, SOCIAL, GOOGLE, SYSTEM;
+/**
+ * Who gets the focus of the capsule: the first one goes before the rest, however old it is. Music comes after all but
+ * [BACKGROUND], and weather is the last. [labelRes] is only there for those the user can give to an app.
+ */
+enum class NoticeLevel(val labelRes: Int? = null) {
+    CALL,
+    WORK(R.string.notice_level_work),
+    SOCIAL(R.string.notice_level_social),
+    GOOGLE(R.string.notice_level_google),
+    SYSTEM(R.string.notice_level_system),
+    /** There for as long as something is on, such as USB debugging. */
+    BACKGROUND;
 
     companion object {
         /** It sends notices of Google, such as the ones of Wallet, and has no icon in the launcher. */
@@ -26,14 +36,29 @@ enum class NoticeLevel {
         /** The app store and the games of Xiaomi, which only advertise. */
         private val XIAOMI_ADS = setOf("com.xiaomi.mipicks", "com.xiaomi.glgm")
 
-        fun of(type: String?, packageName: String?): NoticeLevel = when {
+        /** [chosen] is what the user gave to each app. */
+        fun of(type: String?, packageName: String?, isPermanent: Boolean = false, chosen: Map<String, NoticeLevel> = emptyMap()): NoticeLevel = when {
             type == NotificationType.CALL.name -> CALL
+            isPermanent -> BACKGROUND
             packageName == null -> SYSTEM
+            packageName in chosen -> chosen.getValue(packageName)
             packageName in WORK_APPS -> WORK
             packageName in SOCIAL_APPS || SOCIAL_FAMILIES.any(packageName::startsWith) -> SOCIAL
             packageName in GOOGLE_APPS || packageName.startsWith("com.google.android.") -> GOOGLE
             else -> SYSTEM
         }
+
+        /** A download, a route or a timer is also there for a while, but it moves on and has something to tell. */
+        fun isPermanent(type: NotificationType, isOngoing: Boolean): Boolean = isOngoing && type == NotificationType.STANDARD
+
+        val choosable = entries.filter { it.labelRes != null }
+
+        fun encode(chosen: Map<String, NoticeLevel>): String = chosen.entries.joinToString(",") { "${it.key}=${it.value.name}" }
+
+        fun decode(saved: String?): Map<String, NoticeLevel> = saved.orEmpty().split(',').mapNotNull { entry ->
+            val packageName = entry.substringBefore('=').ifEmpty { return@mapNotNull null }
+            choosable.find { it.name == entry.substringAfter('=', "") }?.let { packageName to it }
+        }.toMap()
 
         fun isXiaomi(packageName: String): Boolean = packageName !in XIAOMI_ADS &&
             (packageName in XIAOMI_APPS || packageName.startsWith("com.miui.") || packageName.startsWith("com.xiaomi."))

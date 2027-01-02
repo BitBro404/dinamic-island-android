@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.data.theme.ThemeRepository
@@ -192,6 +193,7 @@ class DebuggingIslandController(
             .addExtras(data.resources)
             .build()
         notification.extras.putString("miui.focus.param", data.jsonParam)
+        notification.extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, true)
         ShizukuManager.notifyInPlace(context, NOTIFICATION_ID, notification)
         shownState = state
         setReportedActive(true)

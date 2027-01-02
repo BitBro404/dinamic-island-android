@@ -12,7 +12,6 @@ import com.d4viddf.hyperbridge.data.db.SettingsKeys
 import com.d4viddf.hyperbridge.models.AppSmartActionsOverride
 import com.d4viddf.hyperbridge.models.CallStage
 import com.d4viddf.hyperbridge.models.IslandConfig
-import com.d4viddf.hyperbridge.models.IslandLimitMode
 import com.d4viddf.hyperbridge.models.NavContent
 import com.d4viddf.hyperbridge.models.NotificationType
 import com.d4viddf.hyperbridge.models.SmartActionType
@@ -23,6 +22,7 @@ import com.d4viddf.hyperbridge.models.WidgetSize
 import com.d4viddf.hyperbridge.service.capsule.CapsuleStyle
 import com.d4viddf.hyperbridge.service.capsule.OwnCard
 import com.d4viddf.hyperbridge.service.capsule.SavedThemes
+import com.d4viddf.hyperbridge.service.capsule.NoticeLevel
 import com.d4viddf.hyperbridge.service.gesture.IslandAction
 import com.d4viddf.hyperbridge.service.gesture.IslandTrigger
 import com.d4viddf.hyperbridge.service.systemtoggles.SystemToggle
@@ -258,7 +258,6 @@ class AppPreferences internal constructor(
         val current = systemTogglesSelectionFlow.first()
         save("system_toggles_selected", SystemToggle.serialize(if (selected) current + toggle else current - toggle))
     }
-    suspend fun setPriorityEduShown(shown: Boolean) = save(SettingsKeys.PRIORITY_EDU, shown.toString())
 
     val featuredPermissionWarningFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.FEATURED_PERMISSION_WARNING).map { it.toBoolean(false) }
     suspend fun setFeaturedPermissionWarning(show: Boolean) = save(SettingsKeys.FEATURED_PERMISSION_WARNING, show.toString())
@@ -345,14 +344,14 @@ class AppPreferences internal constructor(
         }
     }
 
-    // --- LIMITS & PRIORITY ---
-    val limitModeFlow: Flow<IslandLimitMode> = dao.getSettingFlow("limit_mode").map {
-        try { IslandLimitMode.valueOf(it ?: IslandLimitMode.MOST_RECENT.name) } catch(_: Exception) { IslandLimitMode.MOST_RECENT }
-    }
-    val appPriorityListFlow: Flow<List<String>> = dao.getSettingFlow(SettingsKeys.PRIORITY_ORDER).map { it.deserializeList() }
+    /** The apps the user moved to another level; the rest keep the usual one. */
+    val noticeLevelsFlow: Flow<Map<String, NoticeLevel>> = dao.getSettingFlow(SettingsKeys.NOTICE_LEVELS).map(NoticeLevel::decode)
 
-    suspend fun setLimitMode(mode: IslandLimitMode) = save("limit_mode", mode.name)
-    suspend fun setAppPriorityOrder(order: List<String>) = save(SettingsKeys.PRIORITY_ORDER, order.joinToString(","))
+    /** Null goes back to the usual one. */
+    suspend fun setNoticeLevel(packageName: String, level: NoticeLevel?) {
+        val others = NoticeLevel.decode(dao.getSetting(SettingsKeys.NOTICE_LEVELS)) - packageName
+        save(SettingsKeys.NOTICE_LEVELS, NoticeLevel.encode(if (level == null) others else others + (packageName to level)))
+    }
 
     // --- NOTIFICATION TYPES ---
     fun getAppConfig(packageName: String): Flow<Set<String>> {
@@ -1165,26 +1164,6 @@ class AppPreferences internal constructor(
     fun isAppAllowedSync(packageName: String): Boolean {
         val raw = memoryCache[SettingsKeys.ALLOWED_PACKAGES] ?: return false
         return raw.deserializeSet().contains(packageName)
-    }
-
-    fun getAppPriorityOrderSync(): List<String> {
-        val raw = memoryCache[SettingsKeys.PRIORITY_ORDER]
-        return raw.deserializeList()
-    }
-
-    fun getAppPriorityFast(packageName: String): Int {
-        val priorityList = getAppPriorityOrderSync()
-        val index = priorityList.indexOf(packageName)
-        return if (index == -1) Int.MAX_VALUE else index
-    }
-
-    fun getLimitModeSync(): IslandLimitMode {
-        val raw = memoryCache["limit_mode"]
-        return try {
-            IslandLimitMode.valueOf(raw ?: IslandLimitMode.MOST_RECENT.name)
-        } catch (_: Exception) {
-            IslandLimitMode.MOST_RECENT
-        }
     }
 
     fun getGlobalBlockedTermsSync(): Set<String> {

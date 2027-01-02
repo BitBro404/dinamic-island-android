@@ -47,6 +47,10 @@ object CapsuleIslands {
     /** In the notifications of the app: the kind of the one behind them. */
     const val EXTRA_TYPE = "hyper_island_type"
     internal const val APP_ICON = "app_icon"
+    /** It stays for as long as something is on, so it has nothing new to tell. */
+    const val EXTRA_PERMANENT = "hyper_island_permanent"
+    /** What the user gave to each app. It counts from the next notice. */
+    @Volatile var levels: Map<String, NoticeLevel> = emptyMap()
     /** The key of the notification behind them, which carries the package of its app. */
     const val EXTRA_SOURCE_KEY = "hyper_original_key"
     private const val ICON_PX = 192
@@ -143,7 +147,7 @@ object CapsuleIslands {
             since = if (isRepeated) previous.since else SystemClock.elapsedRealtime(),
             tint = CapsuleTint.of(type, isCharging, content),
             event = CapsuleEvent.of(type, isCharging),
-            level = if (id == PaymentIslandController.NOTIFICATION_ID) NoticeLevel.GOOGLE else NoticeLevel.of(type, source),
+            level = if (id == PaymentIslandController.NOTIFICATION_ID) NoticeLevel.GOOGLE else NoticeLevel.of(type, source, extras.getBoolean(EXTRA_PERMANENT) && !isRunning, levels),
             app = app,
             notification = notification
         )

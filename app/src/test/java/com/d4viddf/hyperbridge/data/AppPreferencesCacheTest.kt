@@ -3,7 +3,6 @@ package com.d4viddf.hyperbridge.data
 import com.d4viddf.hyperbridge.data.db.AppSetting
 import com.d4viddf.hyperbridge.data.db.SettingsDao
 import com.d4viddf.hyperbridge.data.db.SettingsKeys
-import com.d4viddf.hyperbridge.models.IslandLimitMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -74,30 +73,6 @@ class AppPreferencesCacheTest {
         preferences.putInCacheForTesting(SettingsKeys.ALLOWED_PACKAGES, "com.telegram")
         assertFalse(preferences.isAppAllowedSync("com.whatsapp"))
         assertTrue(preferences.isAppAllowedSync("com.telegram"))
-    }
-
-    @Test
-    fun getAppPriorityFastAssignsZeroBasedRankOrMaxInt() {
-        preferences.putInCacheForTesting(SettingsKeys.PRIORITY_ORDER, "com.whatsapp,com.slack,com.spotify")
-
-        assertEquals(0, preferences.getAppPriorityFast("com.whatsapp"))
-        assertEquals(1, preferences.getAppPriorityFast("com.slack"))
-        assertEquals(2, preferences.getAppPriorityFast("com.spotify"))
-        assertEquals(Int.MAX_VALUE, preferences.getAppPriorityFast("com.unknown.app"))
-    }
-
-    @Test
-    fun getLimitModeSyncFallsBackToMostRecentAndParsesCorrectly() {
-        assertEquals(IslandLimitMode.MOST_RECENT, preferences.getLimitModeSync())
-
-        preferences.putInCacheForTesting("limit_mode", IslandLimitMode.FIRST_COME.name)
-        assertEquals(IslandLimitMode.FIRST_COME, preferences.getLimitModeSync())
-
-        preferences.putInCacheForTesting("limit_mode", IslandLimitMode.PRIORITY.name)
-        assertEquals(IslandLimitMode.PRIORITY, preferences.getLimitModeSync())
-
-        preferences.putInCacheForTesting("limit_mode", "INVALID_VALUE")
-        assertEquals(IslandLimitMode.MOST_RECENT, preferences.getLimitModeSync())
     }
 
     @Test

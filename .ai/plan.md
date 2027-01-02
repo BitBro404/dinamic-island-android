@@ -631,7 +631,7 @@ Estado (2027-01-01): 86, 87, 88 y 90 hechas. 92 y 93 programadas e instaladas; 8
 - [x] 98. Confirmar el supuesto con una respuesta real: registrar solo app, número de mensajes y si el último es propio, nunca el texto. Si es otra cosa, replantear
 - [x] 99. Mensaje propio: sin isla, leído y fuera. Pruebas: propio, ajeno, grupo, sin remitente (98)
 - [~] 100. Medir el gasto al llegar avisos y con la pantalla apagada; corregir solo lo que salga alto
-- [~] 101. Suite, `assembleRelease`, instalación, prueba en el teléfono y quitar registros temporales (95-100)
+- [x] 101. Suite, `assembleRelease`, instalación, prueba en el teléfono y quitar registros temporales (95-100)
 
 ### Riesgos
 - Quitar un aviso propio borra también de la barra los mensajes anteriores de ese chat; siguen en la app.
@@ -652,4 +652,37 @@ Estado (2027-01-01): 869 pruebas, 0 fallos.
 ## Avisos siempre en la píldora pequeña (pedido por el usuario, 2027-01-01)
 - [x] 102. Ningún aviso se abre solo, salvo llamadas o si el usuario da un tiempo en "Se abre solo". Pruebas en `NoticeStyleTest`
 - [x] 103. Mensajes y avisos normales: icono de la app y nombre o título (`IslandContent.named`). La tarjeta conserva foto y texto. Pruebas en `IslandContentTest`
-- [~] 104. 872 pruebas, 0 fallos; instalada. Falta verla con un aviso real
+- [x] 104. 872 pruebas, 0 fallos; instalada y validada por el usuario. PR #2 fusionado (`b8039b9`)
+
+## Avisos permanentes detrás de la música y nivel por app (aprobado, 2027-01-01)
+
+### Hechos
+- Todas las islas se publican como permanentes (`setOngoing(true)`), así que esa marca no distingue el USB de un mensaje. Las propias se reconocen por su número; las de otras apps, por el aviso original (`sbn.isOngoing`).
+- "Prioridad de apps" y sus tres modos no hacen nada: `handleLimitReached` no se llama. Sale en `PrioritySettingsScreen`, `AppPriorityScreen` y una página del asistente inicial.
+- El nivel de cada app está fijo en `NoticeLevel.of`.
+
+### Diseño
+- Orden: llamadas, trabajo e IA, redes, Google, sistema, música, permanentes, clima. Los permanentes siguen al deslizar y en la burbuja.
+- Permanente: depuración USB o inalámbrica, VPN y avisos normales fijos de otras apps. No lo son: descargas, temporizadores, navegación, llamadas, carga, grabación de pantalla ni cámara o micrófono en uso.
+- Un permanente nuevo nunca quita el sitio a la música ni a lo elegido a mano.
+- "Nivel de las apps" sustituye a "Prioridad de apps": lista de las apps activadas, y para cada una Trabajo e IA, Mensajes y redes, Google o Resto. Lo no tocado usa el nivel de ahora, y se puede volver a él. Las llamadas siempre van primero.
+- Los niveles elegidos se guardan en los ajustes que ya existen y entran en la copia de seguridad. Sin cambio de esquema. El orden viejo guardado se ignora.
+- Base visual: los estilos actuales de la app.
+
+### Tareas
+- [x] 105. Nivel `BACKGROUND` en `NoticeLevel` y `CapsulePolicy` (orden y elección). Pruebas: USB detrás de la música, sistema breve delante, permanente nuevo no quita lo elegido, sin música va delante del clima
+- [x] 106. Marcar como permanentes la depuración, la VPN y los avisos fijos de otras apps. Pruebas con descarga, temporizador y navegación fuera (105)
+- [x] 107. Guardar y leer el nivel elegido por app, y aplicarlo a los avisos nuevos. Pruebas: elegido, sin elegir, valor dañado, llamada siempre primero, el filtro de servicios de Google y Xiaomi no cambia
+- [x] 108. Pantalla "Nivel de las apps" en lugar de la actual; quitar los modos sin efecto, su página del asistente y el código muerto. Incluir la copia de seguridad (107)
+- [~] 109. Suite, `assembleRelease`, instalación y prueba en el teléfono con cable y música (105-108)
+
+### Riesgos
+- Al quitar una página del asistente cambian los números de las siguientes: comprobar el recorrido entero.
+- Una app que marque como fijo un aviso importante lo verá detrás de la música.
+
+### Exclusiones
+- Niveles por chat o por tipo de aviso. Con la cápsula apagada o el teléfono bloqueado, el orden lo decide HyperOS.
+- Sin dependencias ni permisos nuevos.
+
+Estado (2027-01-01): programado e instalado en `feat/app-levels`, sin commit. 877 pruebas, 0 fallos.
+- Falta que el usuario pruebe la pantalla "Nivel de las apps". El asistente inicial se revisó en el código, no se recorrió: exige borrar los datos de la app.

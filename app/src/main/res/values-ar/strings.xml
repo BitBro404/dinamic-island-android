@@ -118,17 +118,6 @@ Hyper Bridge</string>
 
 
     <string name="island_behavior">سلوك الجزيرة</string>
-    <string name="limit_strategy">استراتيجية الحد الأقصى</string>
-    <string name="limit_desc">ماذا يحدث عند الوصول إلى 9 جزر؟</string>
-    <string name="mode_fcfs_title">الأسبقية لمن يصل أولاً</string>
-    <string name="mode_fcfs_desc">الاحتفاظ بأول 9 تطبيقات وتجاهل الجديدة حتى تتوفر مساحة.</string>
-    <string name="mode_recent_title">الأحدث (الافتراضي)</string>
-    <string name="mode_recent_desc">الإشعارات الجديدة تحل محل الأقدم.</string>
-    <string name="mode_priority_title">أولوية مخصصة</string>
-    <string name="mode_priority_desc">تحديد الأنواع الأكثر أهمية (مثل المكالمات).</string>
-    <string name="priority_order">ترتيب الأولويات</string>
-    <string name="priority_order_desc">الأولوية العليا (في الأعلى) تحل محل الأولوية الأدنى (في الأسفل).</string>
-    <string name="configure_order">ضبط ترتيب التطبيقات</string>
 
     <string name="global_settings">الإعدادات العامة</string>
     <string name="island_appearance">مظهر الجزيرة</string>
@@ -157,8 +146,6 @@ Hyper Bridge</string>
 
     <string name="title_0_1_0">التحديث التعبيري</string>
 
-    <string name="priority_edu_title">التحكم في الجزيرة</string>
-    <string name="priority_edu_desc">اختر كيف تتصرف الجزيرة عند وجود عدة إشعارات نشطة في نفس الوقت.</string>
 
     <string name="badge_new">جديد</string>
 

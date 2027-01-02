@@ -1,5 +1,6 @@
 package com.d4viddf.hyperbridge.service.capsule
 
+import com.d4viddf.hyperbridge.models.NotificationType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,5 +31,36 @@ class NoticeLevelTest {
         assertTrue(NoticeLevel.isServiceNoise("com.google.android.googlequicksearchbox", isPermanent = false, isMinimal = true))
         assertFalse(NoticeLevel.isServiceNoise("com.xiaomi.calendar", isPermanent = false, isMinimal = false))
         assertFalse(NoticeLevel.isServiceNoise("com.whatsapp", isPermanent = true, isMinimal = true))
+    }
+
+    @Test
+    fun aPermanentNoticeGoesBehindWhateverItsAppIs() {
+        assertEquals(NoticeLevel.BACKGROUND, NoticeLevel.of("STANDARD", "com.whatsapp", isPermanent = true))
+        assertEquals(NoticeLevel.BACKGROUND, NoticeLevel.of(null, null, isPermanent = true))
+        assertEquals(NoticeLevel.BACKGROUND, NoticeLevel.of("STANDARD", "a.b", isPermanent = true, mapOf("a.b" to NoticeLevel.WORK)))
+        assertEquals(NoticeLevel.CALL, NoticeLevel.of("CALL", "com.whatsapp", isPermanent = true))
+    }
+
+    @Test
+    fun theLevelTheUserChoseGoesBeforeTheUsualOne() {
+        val chosen = mapOf("com.whatsapp" to NoticeLevel.WORK, "com.microsoft.teams" to NoticeLevel.SYSTEM)
+        assertEquals(NoticeLevel.WORK, NoticeLevel.of("MESSAGE", "com.whatsapp", chosen = chosen))
+        assertEquals(NoticeLevel.SYSTEM, NoticeLevel.of("MESSAGE", "com.microsoft.teams", chosen = chosen))
+        assertEquals(NoticeLevel.SOCIAL, NoticeLevel.of("MESSAGE", "com.discord", chosen = chosen))
+        assertEquals(NoticeLevel.CALL, NoticeLevel.of("CALL", "com.microsoft.teams", chosen = chosen))
+    }
+
+    @Test
+    fun chosenLevelsSurviveBeingSavedAndBadOnesAreIgnored() {
+        val chosen = mapOf("com.whatsapp" to NoticeLevel.WORK, "a.b" to NoticeLevel.GOOGLE)
+        assertEquals(chosen, NoticeLevel.decode(NoticeLevel.encode(chosen)))
+        listOf(null, "", "=", "a.b", "a.b=PLAID", "a.b=CALL", "a.b=BACKGROUND", "=WORK").forEach { assertEquals("$it", emptyMap<String, NoticeLevel>(), NoticeLevel.decode(it)) }
+        assertEquals(mapOf("c.d" to NoticeLevel.WORK), NoticeLevel.decode("a.b=PLAID,c.d=WORK"))
+    }
+
+    @Test
+    fun onlyAPlainNoticeThatStaysIsPermanent() {
+        assertEquals(listOf(NotificationType.STANDARD), NotificationType.entries.filter { NoticeLevel.isPermanent(it, isOngoing = true) })
+        assertEquals(emptyList<NotificationType>(), NotificationType.entries.filter { NoticeLevel.isPermanent(it, isOngoing = false) })
     }
 }

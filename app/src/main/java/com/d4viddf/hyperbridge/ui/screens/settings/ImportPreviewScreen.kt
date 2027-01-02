@@ -48,11 +48,11 @@ fun ImportPreviewScreen(
     val settingsList = backupData.settings
 
     val hasBlocklist = settingsList.any { it.key == SettingsKeys.GLOBAL_BLOCKED_TERMS || it.key.endsWith("_blocked") }
-    val hasPriorities = settingsList.any { it.key == SettingsKeys.PRIORITY_ORDER }
+    val hasPriorities = settingsList.any { it.key == SettingsKeys.NOTICE_LEVELS }
     val hasSettings = settingsList.any {
         it.key != SettingsKeys.GLOBAL_BLOCKED_TERMS &&
                 !it.key.endsWith("_blocked") &&
-                it.key != SettingsKeys.PRIORITY_ORDER
+                it.key != SettingsKeys.NOTICE_LEVELS
     }
     val hasTranslators = !backupData.translators.isNullOrEmpty()
     val hasCustomWidgets = !backupData.widgets.isNullOrEmpty()

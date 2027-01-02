@@ -13,6 +13,7 @@ import androidx.annotation.RequiresPermission
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.data.AppPreferences
 import com.d4viddf.hyperbridge.data.theme.ThemeRepository
@@ -404,6 +405,7 @@ class VpnIslandController(
             }
             .build()
         notification.extras.putString("miui.focus.param", data.jsonParam)
+        notification.extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, true)
         ShizukuManager.notifyInPlace(context, NOTIFICATION_ID, notification)
         postedGeneration = snapshot.generation
         notificationPosted = true

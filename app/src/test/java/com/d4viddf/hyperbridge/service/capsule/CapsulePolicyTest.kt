@@ -103,4 +103,31 @@ class CapsulePolicyTest {
         assertFalse(CapsulePolicy.isShown(enabled = true, islandsOnHyperOs = false, isUpright = true, isUnlocked = false))
         assertFalse(CapsulePolicy.isShown(enabled = false, islandsOnHyperOs = false, isUpright = true, isUnlocked = true))
     }
+
+    private val usb = Island(7, since = 10, NoticeLevel.BACKGROUND)
+
+    @Test
+    fun aPermanentNoticeWaitsBehindTheMusic() {
+        val charging = Island(8, since = 5, NoticeLevel.SYSTEM)
+        assertEquals(
+            listOf(island(8), music, island(7), weather),
+            CapsulePolicy.order(listOf(usb, charging), musicSince = 1, hasWeather = true)
+        )
+        assertEquals(listOf(island(7), weather), CapsulePolicy.order(listOf(usb), null, hasWeather = true))
+    }
+
+    @Test
+    fun aNewPermanentNoticeNeverTakesTheFront() {
+        val new = usb.copy(since = 30)
+        assertEquals(music, front(music, new))
+        assertEquals(weather, front(weather, new))
+        assertEquals(island(2), front(island(2), chat, new))
+        assertEquals(island(7), front(island(7), usb, Island(9, since = 30, NoticeLevel.BACKGROUND)))
+    }
+
+    @Test
+    fun musicThatStartsTakesTheFrontFromAPermanentNotice() {
+        assertEquals(music, front(island(7), usb, musicSince = 30))
+        assertEquals(island(7), front(island(7), usb, musicSince = 10))
+    }
 }

@@ -92,17 +92,6 @@
     <string name="whats_new_title">Что нового в %s</string>
     <string name="awesome">Отлично!</string>
     <string name="island_behavior">Поведение Острова</string>
-    <string name="limit_strategy">Достижение лимита</string>
-    <string name="limit_desc">Что происходит при достижении лимита в 9 Островов?</string>
-    <string name="mode_fcfs_title">Кто первый, тот и успел</string>
-    <string name="mode_fcfs_desc">Сохраняет первые 9 приложений. Новые игнорируются, пока не освободится место.</string>
-    <string name="mode_recent_title">Самые новые (по умолчанию)</string>
-    <string name="mode_recent_desc">Новые уведомления заменяют самые старые.</string>
-    <string name="mode_priority_title">Собственный приоритет</string>
-    <string name="mode_priority_desc">Определите, какие типы (напр. звонки) важнее.</string>
-    <string name="priority_order">Порядок приоритета</string>
-    <string name="priority_order_desc">Высокий приоритет (вверху) заменяет низкий (внизу).</string>
-    <string name="configure_order">Настроить порядок</string>
     <string name="global_settings">Глобальные настройки</string>
     <string name="global_settings_desc">Behavior, motor, inline reply, and smart actions</string>
     <string name="island_appearance">Внешний вид Острова</string>
@@ -125,8 +114,6 @@
     <string name="version_history">История версий</string>
     <string name="title_0_2_0">Информационное обновление</string>
     <string name="title_0_1_0">Экспрессивное обновление</string>
-    <string name="priority_edu_title">Новое: Управляйте Островом</string>
-    <string name="priority_edu_desc">Set island behavior when multiple notifications arrive simultaneously.</string>
     <string name="badge_new">НОВОЕ</string>
     <string name="nav_layout_title">Макет навигации</string>
     <string name="nav_layout_desc">Выберите, где отображать информацию</string>

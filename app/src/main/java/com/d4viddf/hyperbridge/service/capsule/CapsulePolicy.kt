@@ -14,20 +14,24 @@ object CapsulePolicy {
         enabled && !islandsOnHyperOs && isUpright && isUnlocked
 
     /** The first one is drawn big and the second as a bubble. The highest level leads, and the newest within it. */
-    fun order(islands: List<Island>, musicSince: Long?, hasWeather: Boolean): List<Slot> =
-        islands.sortedWith(compareBy<Island> { it.level }.thenByDescending { it.since }).map { Slot(Kind.ISLAND, it.id) } +
-            listOfNotNull(Slot(Kind.MUSIC).takeIf { musicSince != null }, Slot(Kind.WEATHER).takeIf { hasWeather })
+    fun order(islands: List<Island>, musicSince: Long?, hasWeather: Boolean): List<Slot> {
+        val (background, notices) = islands.sortedWith(compareBy<Island> { it.level }.thenByDescending { it.since })
+            .partition { it.level == NoticeLevel.BACKGROUND }
+        return notices.map { Slot(Kind.ISLAND, it.id) } + listOfNotNull(Slot(Kind.MUSIC).takeIf { musicSince != null }) +
+            background.map { Slot(Kind.ISLAND, it.id) } + listOfNotNull(Slot(Kind.WEATHER).takeIf { hasWeather })
+    }
 
     /**
      * The user brought [chosen] to the front at [chosenAt]. It stays there until something new of its level or higher
-     * arrives: music is below every notice, and weather below everything.
+     * arrives. Music is only above the notices of the background, which never take the front, and the weather.
      */
     fun lead(islands: List<Island>, musicSince: Long?, hasWeather: Boolean, chosen: Slot?, chosenAt: Long): List<Slot> {
         val slots = order(islands, musicSince, hasWeather)
         if (chosen == null || chosen !in slots) return slots
         val level = islands.firstOrNull { chosen == Slot(Kind.ISLAND, it.id) }?.level
-        val isOvertaken = islands.any { it.id != chosen.id && it.since > chosenAt && (level == null || it.level <= level) } ||
-            chosen.kind == Kind.WEATHER && musicSince != null && musicSince > chosenAt
+        val isOvertaken = islands.any {
+            it.id != chosen.id && it.since > chosenAt && it.level != NoticeLevel.BACKGROUND && (level == null || it.level <= level)
+        } || (chosen.kind == Kind.WEATHER || level == NoticeLevel.BACKGROUND) && musicSince != null && musicSince > chosenAt
         return if (isOvertaken) slots else listOf(chosen) + (slots - chosen)
     }
 

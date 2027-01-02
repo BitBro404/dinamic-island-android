@@ -92,17 +92,6 @@
     <string name="whats_new_title">%s Sürümündeki Yenilikler</string>
     <string name="awesome">Harika!</string>
     <string name="island_behavior">Ada Davranışı</string>
-    <string name="limit_strategy">Limit Stratejisi</string>
-    <string name="limit_desc">9 adaya ulaştığınızda ne yapılsın?</string>
-    <string name="mode_fcfs_title">İlk Gelen İlk Alınır</string>
-    <string name="mode_fcfs_desc">İlk 9 uygulamayı tutar. Yer açılana kadar yeni uygulamalar yoksayılır.</string>
-    <string name="mode_recent_title">En Son (Varsayılan)</string>
-    <string name="mode_recent_desc">Yeni bildirimler en eskilerin yerini alır.</string>
-    <string name="mode_priority_title">Özel Öncelik</string>
-    <string name="mode_priority_desc">Hangi türlerin (ör. Aramalar) daha önemli olduğunu belirleyin.</string>
-    <string name="priority_order">Öncelik Sırası</string>
-    <string name="priority_order_desc">Yüksek öncelik (Üst), Düşük önceliğin (Alt) yerini alır.</string>
-    <string name="configure_order">Uygulama sırasını yapılandır</string>
     <string name="global_settings">Genel Ayarlar</string>
     <string name="global_settings_desc">Davranış, motor, satır içi yanıt ve akıllı eylemler</string>
     <string name="island_appearance">Ada Görünümü</string>
@@ -127,8 +116,6 @@
     <string name="version_history">Sürüm Geçmişi</string>
     <string name="title_0_2_0">Bilgi Güncellemesi</string>
     <string name="title_0_1_0">İfade Güncellemesi</string>
-    <string name="priority_edu_title">Adayı Kontrol Edin</string>
-    <string name="priority_edu_desc">Aynı anda birden fazla bildirim aktif olduğunda adanın nasıl davranacağını seçin.</string>
     <string name="badge_new">YENİ</string>
     <string name="nav_layout_title">Navigasyon Düzeni</string>
     <string name="nav_layout_desc">Bilgilerin nerede görüneceğini seçin</string>

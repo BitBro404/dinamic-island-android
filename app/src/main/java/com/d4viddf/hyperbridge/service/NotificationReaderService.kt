@@ -42,7 +42,6 @@ import com.d4viddf.hyperbridge.models.ActiveIsland
 import com.d4viddf.hyperbridge.models.CallStage
 import com.d4viddf.hyperbridge.models.HyperIslandData
 import com.d4viddf.hyperbridge.models.IslandConfig
-import com.d4viddf.hyperbridge.models.IslandLimitMode
 import com.d4viddf.hyperbridge.models.MessageEventFingerprint
 import com.d4viddf.hyperbridge.models.NavContent
 import com.d4viddf.hyperbridge.models.NotificationType
@@ -159,8 +158,6 @@ class NotificationReaderService : NotificationListenerService() {
 
     // --- STATE & CONFIG ---
     private var allowedPackageSet: Set<String> = emptySet()
-    private var currentMode = IslandLimitMode.MOST_RECENT
-    private var appPriorityList = emptyList<String>()
     private var globalBlockedTerms: Set<String> = emptySet()
     
     private var isDndModeEnabled = false
@@ -548,8 +545,7 @@ class NotificationReaderService : NotificationListenerService() {
             val known = launchable.map { it.activityInfo.packageName }.filter(NoticeLevel::isKnown) + NoticeLevel.GOOGLE_SERVICES
             preferences.enableKnownAppsOnce(known).forEach { DiagnosticsStore.record("APP", "enabled", it) }
         }
-        serviceScope.launch { preferences.limitModeFlow.collectLatest { currentMode = it } }
-        serviceScope.launch { preferences.appPriorityListFlow.collectLatest { appPriorityList = it } }
+        serviceScope.launch { preferences.noticeLevelsFlow.collectLatest { CapsuleIslands.levels = it } }
         serviceScope.launch { preferences.globalBlockedTermsFlow.collectLatest { globalBlockedTerms = it } }
         serviceScope.launch {
             preferences.progressDiscountKeywordsFlow.collectLatest { TextPercentageExtractor.customKeywords = it }
@@ -2236,6 +2232,7 @@ class NotificationReaderService : NotificationListenerService() {
 
                 builder.extras.putString(EXTRA_ORIGINAL_KEY, sbn.key)
                 builder.extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
+                builder.extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, NoticeLevel.isPermanent(type, sbn.isOngoing))
                 bridgeVisibility?.let { builder.setVisibility(it) }
 
                 val actualProgress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
@@ -2909,6 +2906,7 @@ class NotificationReaderService : NotificationListenerService() {
         val extras = Bundle()
         extras.putString(EXTRA_ORIGINAL_KEY, sbn.key)
         extras.putString(CapsuleIslands.EXTRA_TYPE, type.name)
+        extras.putBoolean(CapsuleIslands.EXTRA_PERMANENT, NoticeLevel.isPermanent(type, sbn.isOngoing))
         builder.addExtras(extras)
         builder.addExtras(data.resources)
         lockscreenVisibility?.let { builder.setVisibility(it) }
@@ -3029,60 +3027,6 @@ class NotificationReaderService : NotificationListenerService() {
         val notification = builder.build()
         notification.extras.putString("miui.focus.param", data.jsonParam)
         ShizukuManager.notify(this, notificationId, notification)
-    }
-
-    private fun handleLimitReached(newType: NotificationType, newPkg: String) {
-        val oldest = activeIslands.minByOrNull { it.value.postTime } ?: return
-
-        val mode = preferences.getLimitModeSync()
-        when (mode) {
-            IslandLimitMode.FIRST_COME -> {
-                // Ignore the new notification by removing it immediately (or simply returning, but returning here means the caller won't add it)
-                return
-            }
-            IslandLimitMode.MOST_RECENT -> {
-                ShizukuManager.cancelPlain(this, oldest.value.id)
-                cleanupCache(oldest.key)
-            }
-            IslandLimitMode.PRIORITY -> {
-                // Check if newPkg has higher priority than existing ones.
-                // Priority is determined by its index in appPriorityList (lower index = higher priority).
-                // If it's not in the list, it has the lowest priority (Int.MAX_VALUE).
-                val newPriority = preferences.getAppPriorityFast(newPkg).let {
-                    if (it == Int.MAX_VALUE && appPriorityList.isNotEmpty()) {
-                        appPriorityList.indexOf(newPkg).let { idx -> if (idx == -1) Int.MAX_VALUE else idx }
-                    } else it
-                }
-                
-                // Find the existing active island with the lowest priority (highest index value)
-                val lowestPriorityIsland = activeIslands.maxByOrNull {
-                    val pkg = it.value.packageName
-                    preferences.getAppPriorityFast(pkg).let { p ->
-                        if (p == Int.MAX_VALUE && appPriorityList.isNotEmpty()) {
-                            appPriorityList.indexOf(pkg).let { idx -> if (idx == -1) Int.MAX_VALUE else idx }
-                        } else p
-                    }
-                }
-
-                if (lowestPriorityIsland != null) {
-                    val lowestPkg = lowestPriorityIsland.value.packageName
-                    val lowestPriority = preferences.getAppPriorityFast(lowestPkg).let { p ->
-                        if (p == Int.MAX_VALUE && appPriorityList.isNotEmpty()) {
-                            appPriorityList.indexOf(lowestPkg).let { idx -> if (idx == -1) Int.MAX_VALUE else idx }
-                        } else p
-                    }
-                    if (newPriority <= lowestPriority) {
-                        // The new notification has equal or higher priority than the lowest existing one.
-                        // Remove the lowest priority existing notification.
-                        ShizukuManager.cancelPlain(this, lowestPriorityIsland.value.id)
-                        cleanupCache(lowestPriorityIsland.key)
-                    } else {
-                        // The new notification has lower priority than all existing ones. Do nothing, which will ignore it.
-                        return
-                    }
-                }
-            }
-        }
     }
 
     private fun isJunkNotification(sbn: StatusBarNotification, resolvedContent: ResolvedNotificationContent? = null): Boolean {

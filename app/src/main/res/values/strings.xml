@@ -122,17 +122,6 @@
 
 
     <string name="island_behavior">Island Behavior</string>
-    <string name="limit_strategy">Limit Strategy</string>
-    <string name="limit_desc">What happens when you reach 9 islands?</string>
-    <string name="mode_fcfs_title">First Come, First Served</string>
-    <string name="mode_fcfs_desc">Keeps the first 9 apps. New apps are ignored until space opens.</string>
-    <string name="mode_recent_title">Most Recent (Default)</string>
-    <string name="mode_recent_desc">New notifications replace the oldest ones.</string>
-    <string name="mode_priority_title">Custom Priority</string>
-    <string name="mode_priority_desc">Define which types (e.g. Calls) are more important.</string>
-    <string name="priority_order">Priority Order</string>
-    <string name="priority_order_desc">High priority (Top) replaces Low priority (Bottom).</string>
-    <string name="configure_order">Configure apps order</string>
 
     <string name="global_settings">Global Settings</string>
     <string name="global_settings_desc">Behavior, motor, inline reply, and smart actions</string>
@@ -166,8 +155,6 @@
 
     <string name="title_0_1_0">The Expressive Update</string>
 
-    <string name="priority_edu_title">Control the Island</string>
-    <string name="priority_edu_desc">Set island behavior when multiple notifications arrive simultaneously.</string>
 
     <string name="badge_new">NEW</string>
 
@@ -2461,4 +2448,13 @@
     <string name="icons_tech">Technology</string>
     <string name="icons_home">Home and health</string>
     <string name="icons_work">Work and money</string>
+    <string name="app_levels">App levels</string>
+    <string name="app_levels_desc">Who goes first on the capsule</string>
+    <string name="app_levels_help">Calls always go first, then work and AI, messages and social, Google and the rest. Music, permanent notices and weather come last. Changes count from the next notice.</string>
+    <string name="app_level_usual">Usual: %1$s</string>
+    <string name="app_level_selected">Selected</string>
+    <string name="notice_level_work">Work and AI</string>
+    <string name="notice_level_social">Messages and social</string>
+    <string name="notice_level_google">Google</string>
+    <string name="notice_level_system">The rest</string>
 </resources>

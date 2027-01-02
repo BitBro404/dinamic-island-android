@@ -16,9 +16,8 @@ object SettingsKeys {
     // Core Keys
     const val SETUP_COMPLETE = "setup_complete"
     const val LAST_VERSION = "last_version_code"
-    const val PRIORITY_EDU = "priority_edu_shown"
     const val ALLOWED_PACKAGES = "allowed_packages"
-    const val PRIORITY_ORDER = "priority_app_order"
+    const val NOTICE_LEVELS = "notice_levels"
     const val FEATURED_PERMISSION_WARNING = "featured_permission_warning"
     const val FLOATING_SETUP_NOTICE_PENDING = "floating_setup_notice_pending"
     const val FLOATING_SETUP_CONFIRMED_PACKAGES = "floating_setup_confirmed_packages"

@@ -203,4 +203,12 @@ class CapsulePolicyTest {
         assertEquals("a chat that does not tell counts as one", 4, CapsulePolicy.unread("whatsapp", waiting))
         assertEquals(4, CapsulePolicy.unread("telegram", waiting))
     }
+
+    @Test
+    fun aSideSwipeOnlyTakesAwayWhatIsOver() {
+        fun stays(level: NoticeLevel, isRunning: Boolean = false) = CapsulePolicy.stays(level, isRunning)
+        listOf(NoticeLevel.HOTSPOT, NoticeLevel.CHARGING, NoticeLevel.WORKOUT, NoticeLevel.CALL, NoticeLevel.TRAVEL).forEach { assertEquals(it.name, true, stays(it)) }
+        assertEquals("a file on its way", true, stays(NoticeLevel.TRANSFER, isRunning = true))
+        listOf(NoticeLevel.TRANSFER, NoticeLevel.SOCIAL, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM, NoticeLevel.BACKGROUND).forEach { assertEquals(it.name, false, stays(it)) }
+    }
 }

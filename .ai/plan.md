@@ -1127,4 +1127,6 @@ Siguiente paso: prueba real 160 (usuario), junto con 149 y 153.
 - Comprobado: el aviso queda pospuesto y la píldora sigue.
 - Sin comprobar: que el número cambie con otro equipo, y apagar y volver a encender el hotspot. Si el número no cambia, la alternativa es dejar la píldora ancha con el hotspot encendido.
 
+- [x] 168. Deslizar a un lado ya no quita lo que sigue en marcha: hotspot, carga, entrenamiento, llamadas, rutas, y todo lo que tenga reloj o progreso. En la píldora pasa a otra isla o no hace nada; en la tarjeta abierta, la cierra. Causa: sin otra isla a la que pasar, el gesto borraba la única, y en la tarjeta siempre la borraba.
+
 Siguiente paso: prueba real 167 (usuario).

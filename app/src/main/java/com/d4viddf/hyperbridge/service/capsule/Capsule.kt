@@ -365,7 +365,7 @@ internal fun Capsule(
                         }
                         CapsulePolicy.Kind.ISLAND -> island(slot)?.let {
                             if (isCard) {
-                                val swipes = Modifier.cardSwipes(onUp = onCollapse, onSide = { _ -> onDismiss(slot.id, true) })
+                                val swipes = Modifier.cardSwipes(onUp = onCollapse, onSide = { _ -> if (it.stays) onCollapse() else onDismiss(slot.id, true) })
                                 IslandCard(it, swipes, onCollapse, onOpened = { onDismiss(slot.id, false) })
                             } else IslandRest(it.resting(style, state.islands), restHeight)
                         }

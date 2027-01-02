@@ -44,6 +44,8 @@ class CapsuleIsland(
         return CapsuleIsland(id, content.short(unread), pictures, actions, since, tint, app, event, level, notification, changedAt, isShort = true)
     }
 
+    val stays get() = CapsulePolicy.stays(level, isRunning = content.clock != null || content.progress != null)
+
     private val isChat get() = tint == CapsuleTint.MESSAGE || level == NoticeLevel.SOCIAL
 }
 

@@ -191,6 +191,13 @@ class CapsuleWindow(
         if (front.kind == CapsulePolicy.Kind.ISLAND) dismiss(front.id, delete) else switch()
     }
 
+    /** A swipe to a side: goes to the next one, or takes away the only one there is unless it is still going on. */
+    fun browse(step: Int) {
+        if (switch(step)) return
+        val front = slots().firstOrNull() ?: return
+        if (CapsuleIslands.state.value.islands.none { it.id == front.id && it.stays }) dismissFront(delete = true)
+    }
+
     /** [step] is 1 for the next one and -1 for the one before. @return false when there is nothing else. */
     fun switch(step: Int = 1): Boolean {
         val order = CapsulePolicy.order(CapsuleIslands.state.value.islands.forPolicy(), nowPlaying.current.value?.since, WeatherSource.latest.value != null, order)

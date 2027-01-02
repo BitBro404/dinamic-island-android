@@ -20,6 +20,10 @@ object CapsulePolicy {
 
     fun isShort(level: NoticeLevel, changedAt: Long, now: Long): Boolean = level !in LONG && now - changedAt >= ARRIVAL_MS
 
+    /** Still going on, so a swipe to a side must not lose it. [isRunning] when it has a clock or a progress. */
+    fun stays(level: NoticeLevel, isRunning: Boolean): Boolean =
+        isRunning || level in LONG || level == NoticeLevel.HOTSPOT || level == NoticeLevel.CHARGING
+
     /** How many messages of [packageName] there are in [waiting], which has the ones of each chat. */
     fun unread(packageName: String, waiting: List<Pair<String?, Int>>): Int =
         waiting.filter { it.first == packageName }.sumOf { it.second.coerceAtLeast(1) }

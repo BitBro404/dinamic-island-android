@@ -363,7 +363,7 @@ class IslandGestureService : AccessibilityService() {
             IslandAction.Kind.DELETE -> capsule.dismissFront(delete = true)
             IslandAction.Kind.HIDE -> capsule.dismissFront(delete = false)
             IslandAction.Kind.SWITCH -> capsule.switch()
-            IslandAction.Kind.BROWSE -> if (!capsule.switch(if (trigger == IslandTrigger.SWIPE_RIGHT) -1 else 1)) capsule.dismissFront(delete = true)
+            IslandAction.Kind.BROWSE -> capsule.browse(if (trigger == IslandTrigger.SWIPE_RIGHT) -1 else 1)
             IslandAction.Kind.SHADE -> openShade(isLeft(x))
             IslandAction.Kind.PLAY_PAUSE -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             IslandAction.Kind.NEXT -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)

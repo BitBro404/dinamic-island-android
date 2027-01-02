@@ -1130,3 +1130,66 @@ Siguiente paso: prueba real 160 (usuario), junto con 149 y 153.
 - [x] 168. Deslizar a un lado ya no quita lo que sigue en marcha: hotspot, carga, entrenamiento, llamadas, rutas, y todo lo que tenga reloj o progreso. En la píldora pasa a otra isla o no hace nada; en la tarjeta abierta, la cierra. Causa: sin otra isla a la que pasar, el gesto borraba la única, y en la tarjeta siempre la borraba.
 
 Siguiente paso: prueba real 167 (usuario).
+
+## Velocidad del hotspot en 0,0 (resuelto con la opción A, 2027-01-02)
+
+### Hechos
+- El teléfono reenvía el tráfico de los equipos por un atajo del sistema (BPF offload). `TrafficStats` no lo cuenta en `ap0`: con una descarga real de 10 MB marcó 0. La prueba del hotspot (154-160) usó un ping al propio teléfono, que no pasa por el atajo, y por eso pareció correcta.
+- Ese tráfico sí aparece en los contadores de la red móvil, a golpes cada 4 a 8 segundos: 6,2 MB y 4,2 MB para esa descarga. Incluyen también lo que gasta el propio teléfono.
+- El contador exacto de `ap0` está en `/proc/net/dev`, que Android no deja leer a las apps.
+- En la tarjeta, el título se corta: "Punto de" en vez de "Punto de acceso".
+
+### Opciones
+- A: total de la red móvil (equipos más teléfono), sin permisos nuevos, promediado para absorber los golpes.
+- B: solo los equipos, con el permiso de acceso a datos de uso. Sin comprobar que se actualice a tiempo.
+
+### Resultado
+- [x] 175. Velocidad con el total de datos móviles, promedio de los últimos 16 s, leída cada 4 s y solo a la vista. Sin dato los primeros 8 s.
+- [x] 176. La tarjeta dice "Datos móviles desde las HH:MM" y su título es "Hotspot".
+- Comprobado: con una descarga limitada a unos 4000 kbps, la píldora marcó 4647 y 4891, con el gasto del teléfono incluido.
+- Consumo con el hotspot a la vista y tráfico: unos 290 ms cada 15 s (1,9 % de un núcleo), con picos mayores sin explicar mientras se usaba Instagram.
+
+- [x] 178. La isla volvía tras apagar el hotspot: Android conserva el aviso pospuesto y la app lo releía al encender la pantalla. Ahora solo cuenta si existe la interfaz del hotspot. 943 pruebas, 0 fallos.
+- [x] 179. Con 178 seguía igual al apagarlo: Android negaba a la app la señal `WIFI_AP_STATE_CHANGED` por faltar `ACCESS_WIFI_STATE` (permiso normal, sin pregunta al usuario). Añadido al manifiesto. El usuario confirmó que funciona.
+
+- [x] 180. Botones en la tarjeta: "Ocultar" quita la isla hasta que se apague el hotspot; "Apagar en Ajustes" además abre la pantalla con el interruptor. Android reserva apagarlo a las apps del sistema (`TETHER_PRIVILEGED`). El usuario confirmó que funciona.
+
+## Interruptores al estilo Xiaomi en el panel (aprobado, 2027-01-01)
+
+### Hechos
+- La app ya tiene un panel (`PanelActivity`) con música, Bluetooth conectado, brillo, volumen, temporizadores, linterna, apps y memoria. Se abre con un gesto sobre la isla.
+- `SystemToggle` ya conoce Wi-Fi, Bluetooth, datos, punto de acceso, NFC, ubicación, modo avión, no molestar, sonido y ahorro de batería, con su pantalla de ajustes. Solo informa: Android no deja a una app normal cambiar casi ninguno.
+- En este teléfono existe el panel pequeño del sistema para Wi-Fi y NFC (`MiuiSettingsPanelActivity`) y el diálogo para encender Bluetooth. El resto abre su pantalla de ajustes. Ninguno se ha abierto todavía para ver cómo queda.
+- El permiso de modificar ajustes del sistema está declarado, pero no concedido.
+- Shizuku no está instalado.
+
+### Diseño
+- Rejilla arriba del panel: cuatro botones grandes (Wi-Fi, datos móviles, Bluetooth, punto de acceso) y ocho redondos (NFC, ubicación, avión, sonido, no molestar, ahorro de batería, brillo automático, linterna). Encendido en color, apagado en gris. La linterna pasa de su fila actual a la rejilla.
+- Cambian al tocar: linterna, sonido, no molestar y brillo automático. Los tres últimos piden antes su permiso de Android, que concede el usuario.
+- Wi-Fi y NFC: panel pequeño del sistema. Bluetooth: diálogo para encender; para apagar, sus ajustes. Los demás: su pantalla de ajustes.
+- Mantener pulsado abre siempre sus ajustes.
+- El estado se lee al abrir el panel y mientras está a la vista. Sin consumo con el panel cerrado.
+- Base visual: estilos actuales del panel y el dibujo enseñado.
+
+### Tareas
+- [x] 169. Qué hace cada botón y su estado, funciones puras. Pruebas: los doce, encendido, apagado y desconocido
+- [x] 170. Leer los estados mientras el panel está abierto (169)
+- [x] 171. Rejilla y acciones, con textos en español e inglés y etiquetas de accesibilidad (169, 170)
+- [x] 172. Permisos pedidos solo al tocar el botón que los necesita (171)
+- [x] 173. Suite, `assembleRelease`, instalación y comprobación de cada pantalla que se abre (169-172)
+- [x] 174. Prueba real (usuario)
+
+### Permiso nuevo en el manifiesto
+- `ACCESS_NOTIFICATION_POLICY`, para no molestar y silencio. Se pide al usuario en los ajustes de Android.
+
+### Exclusiones
+- Cambiar Wi-Fi, datos, NFC, avión o punto de acceso sin salir del panel: exige Shizuku, que sería otra fase. Editar u ordenar los botones. Pulsar por accesibilidad los botones del centro de control de Xiaomi: obligaría a la app a leer la pantalla. Sin dependencias ni cambios de esquema.
+
+### Estado (2027-01-02)
+- Rama `feat/panel-toggles`, sin commit. 941 pruebas, 0 fallos; instalada; 0 cierres.
+- Comprobado en el teléfono: a qué pantalla lleva cada acción. No se ha visto el panel dibujado: no se puede abrir desde el PC.
+- Android solo deja a la app apagar el No molestar que encendió ella; si lo encendió otro, se abren sus ajustes.
+
+- [x] 177. Cierre de la app al abrir el clima: la hoja común se hizo desplazable y la tarjeta del clima ya lo era por dentro. El desplazamiento queda solo en el panel. 943 pruebas, 0 fallos; el usuario confirmó que el clima y el panel funcionan.
+
+Siguiente paso: ninguno en esta sección.

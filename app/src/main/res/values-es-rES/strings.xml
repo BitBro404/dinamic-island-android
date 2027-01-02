@@ -2086,6 +2086,12 @@
     <string name="bluetooth_island_desc">Muestra la batería un momento cuando se conecta. Con los audífonos solo sale la música.</string>
     <string name="panel_brightness">Brillo</string>
     <string name="panel_volume">Volumen multimedia</string>
+    <string name="panel_hotspot">Hotspot</string>
+    <string name="panel_toggle_on">Encendido</string>
+    <string name="panel_toggle_off">Apagado</string>
+    <string name="panel_toggle_settings">Abrir sus ajustes</string>
+    <string name="panel_needs_policy">Permite a Hyper Bridge controlar No molestar para usar este botón</string>
+    <string name="panel_needs_write">Permite a Hyper Bridge modificar ajustes del sistema para usar este botón</string>
     <string name="panel_torch">Linterna</string>
     <string name="panel_add_app">Añadir una app</string>
     <string name="panel_remove_app">Quitar</string>
@@ -2347,10 +2353,12 @@
     <string name="reminder_one">Pendiente</string>
     <string name="reminder_many">%1$d pendientes</string>
     <string name="hotspot_devices_label">Equipos conectados</string>
-    <string name="hotspot_desc">Muestra en la cápsula propia los equipos conectados y su velocidad mientras compartes tu conexión.</string>
+    <string name="hotspot_desc">Muestra en la cápsula propia los equipos conectados y la velocidad de los datos móviles, con lo que gasta el teléfono, mientras compartes tu conexión.</string>
     <string name="hotspot_download">Descarga</string>
     <string name="hotspot_upload">Carga</string>
-    <string name="hotspot_session">Esta sesión: %s</string>
+    <string name="hotspot_hide">Ocultar</string>
+    <string name="hotspot_turn_off">Apagar en Ajustes</string>
+    <string name="hotspot_used">Datos móviles desde las %1$s: %2$s</string>
     <plurals name="hotspot_devices">
         <item quantity="one">%d equipo conectado</item>
         <item quantity="many">%d equipos conectados</item>

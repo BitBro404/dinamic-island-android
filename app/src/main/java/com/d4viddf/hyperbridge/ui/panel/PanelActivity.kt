@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -97,7 +99,7 @@ import kotlinx.coroutines.withContext
 
 private val Orange = Color(0xFFFF9500)
 
-/** Quick panel below the island: music, sliders, timers, apps and free memory. */
+/** Quick panel below the island: switches, music, sliders, timers, apps and free memory. */
 class PanelActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -114,13 +116,18 @@ class PanelActivity : ComponentActivity() {
 
 @Composable
 private fun Panel(onClosed: () -> Unit) = IslandSheet(onClosed) { close ->
-    MusicRow()
-    BluetoothRows()
-    BrightnessRow()
-    VolumeRow()
-    TimersRow(onClose = close)
-    AppsRow(close)
-    MemoryText()
+    val scroll = rememberScrollState()
+    // Here and not in the sheet: the weather scrolls by itself, and Android closes the app with one inside the other.
+    Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TogglesGrid()
+        MusicRow()
+        BluetoothRows()
+        BrightnessRow()
+        VolumeRow()
+        TimersRow(onClose = close)
+        AppsRow(close)
+        MemoryText()
+    }
 }
 
 private class Playing(val controller: MediaController, val title: String, val artist: String?, val isPlaying: Boolean)
@@ -291,7 +298,6 @@ private fun AppsRow(onClose: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TorchButton()
         apps.forEach { pkg ->
             AppButton(pkg, RoundedCornerShape(12.dp), onLongClick = { scope.launch { preferences.setPanelApps(apps - pkg) } }, onOpened = onClose)
         }

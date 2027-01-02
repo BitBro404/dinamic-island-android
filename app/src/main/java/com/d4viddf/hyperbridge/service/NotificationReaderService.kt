@@ -3426,7 +3426,9 @@ class NotificationReaderService : NotificationListenerService() {
     private fun hotspotNotice(all: Array<StatusBarNotification>?): StatusBarNotification? =
         all?.find { Hotspot.isHotspot(it.packageName, it.notification.channelId) }
 
-    private fun snoozedHotspotNotice(): StatusBarNotification? = runCatching { hotspotNotice(snoozedNotifications) }.getOrNull()
+    /** Android keeps the snoozed notice after the hotspot is turned off, so its interface has to be there too. */
+    private fun snoozedHotspotNotice(): StatusBarNotification? =
+        runCatching { hotspotNotice(snoozedNotifications) }.getOrNull()?.takeIf { Hotspot.findInterface() != null }
 
     /**
      * HyperOS draws its own island for this notice, and it shows behind a short capsule. An app cannot bring a snoozed

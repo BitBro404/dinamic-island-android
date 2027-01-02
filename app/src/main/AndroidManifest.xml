@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Without it Android does not tell when the hotspot is turned on or off. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <!-- Weather in the resting pill: rounded coordinates go to api.open-meteo.com, nothing else. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -32,6 +34,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Quick timers in the panel, started in the clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Do Not Disturb and silence in the quick panel. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Brightness slider in the quick panel. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />

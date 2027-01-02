@@ -64,9 +64,7 @@ class SystemToggleIslandController(
     private val mutex = Mutex()
     private val handler = Handler(Looper.getMainLooper())
     private val powerManager = context.getSystemService(PowerManager::class.java)
-    private val audioManager = context.getSystemService(AudioManager::class.java)
-    private val notificationManager = context.getSystemService(NotificationManager::class.java)
-    private val locationManager = context.getSystemService(LocationManager::class.java)
+    private val reader = SystemToggleReader(context)
     private val resolver = context.contentResolver
 
     @Volatile private var enabled = false
@@ -80,11 +78,11 @@ class SystemToggleIslandController(
         override fun onReceive(receiverContext: Context, intent: Intent) {
             when (intent.action) {
                 PowerManager.ACTION_POWER_SAVE_MODE_CHANGED ->
-                    report(SystemToggle.BATTERY_SAVER, SystemToggleSignals.fromBoolean(powerManager?.isPowerSaveMode == true))
+                    report(SystemToggle.BATTERY_SAVER, reader.value(SystemToggle.BATTERY_SAVER))
                 Intent.ACTION_AIRPLANE_MODE_CHANGED ->
-                    report(SystemToggle.AIRPLANE_MODE, SystemToggleSignals.fromBoolean(intent.getBooleanExtra("state", airplaneOn())))
+                    report(SystemToggle.AIRPLANE_MODE, SystemToggleSignals.fromBoolean(intent.getBooleanExtra("state", reader.airplaneOn())))
                 NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED ->
-                    report(SystemToggle.DO_NOT_DISTURB, interruptionFilterValue())
+                    report(SystemToggle.DO_NOT_DISTURB, reader.value(SystemToggle.DO_NOT_DISTURB))
                 AudioManager.RINGER_MODE_CHANGED_ACTION ->
                     report(SystemToggle.RINGER, SystemToggleSignals.fromRingerMode(intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1)))
                 WifiManager.WIFI_STATE_CHANGED_ACTION ->
@@ -92,7 +90,7 @@ class SystemToggleIslandController(
                 NfcAdapter.ACTION_ADAPTER_STATE_CHANGED ->
                     report(SystemToggle.NFC, SystemToggleSignals.fromNfcState(intent.getIntExtra(NfcAdapter.EXTRA_ADAPTER_STATE, -1)))
                 LocationManager.MODE_CHANGED_ACTION ->
-                    report(SystemToggle.LOCATION, locationValue())
+                    report(SystemToggle.LOCATION, reader.value(SystemToggle.LOCATION))
                 HOTSPOT_STATE_ACTION ->
                     report(SystemToggle.HOTSPOT, SystemToggleSignals.fromHotspotState(intent.getIntExtra(HOTSPOT_STATE_EXTRA, -1)))
             }
@@ -102,9 +100,9 @@ class SystemToggleIslandController(
     /** One observer for the three settings. A null uri (some devices) just re-reads all of them. */
     private val settingsObserver = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean, uri: Uri?) {
-            report(SystemToggle.BLUETOOTH, globalFlag(BLUETOOTH_ON))
-            report(SystemToggle.MOBILE_DATA, globalFlag(MOBILE_DATA))
-            report(SystemToggle.AUTO_BRIGHTNESS, autoBrightnessValue())
+            report(SystemToggle.BLUETOOTH, reader.value(SystemToggle.BLUETOOTH))
+            report(SystemToggle.MOBILE_DATA, reader.value(SystemToggle.MOBILE_DATA))
+            report(SystemToggle.AUTO_BRIGHTNESS, reader.value(SystemToggle.AUTO_BRIGHTNESS))
         }
     }
 
@@ -138,7 +136,7 @@ class SystemToggleIslandController(
         registered = true
         // Seed first: a change that lands between seeding and registering still shows up as a
         // difference, while the other order would swallow it into the baseline.
-        SystemToggle.entries.forEach { toggle -> currentValue(toggle)?.let { tracker.seed(toggle, it) } }
+        SystemToggle.entries.forEach { toggle -> reader.value(toggle)?.let { tracker.seed(toggle, it) } }
         val filter = IntentFilter().apply {
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
@@ -184,45 +182,6 @@ class SystemToggleIslandController(
             }
         }
     }
-
-    // --- current state readers (seeding and re-reads) ---
-
-    private fun currentValue(toggle: SystemToggle): ToggleValue? = runCatching {
-        when (toggle) {
-            SystemToggle.BATTERY_SAVER -> powerManager?.let { SystemToggleSignals.fromBoolean(it.isPowerSaveMode) }
-            SystemToggle.AIRPLANE_MODE -> SystemToggleSignals.fromBoolean(airplaneOn())
-            SystemToggle.DO_NOT_DISTURB -> interruptionFilterValue()
-            SystemToggle.RINGER -> audioManager?.let { SystemToggleSignals.fromRingerMode(it.ringerMode) }
-            SystemToggle.BLUETOOTH -> globalFlag(BLUETOOTH_ON)
-            SystemToggle.WIFI -> globalInt(WIFI_ON)?.let { SystemToggleSignals.fromWifiSetting(it) }
-            SystemToggle.MOBILE_DATA -> globalFlag(MOBILE_DATA)
-            // No public way to read the hotspot state: assume off, and let the first broadcast correct it.
-            SystemToggle.HOTSPOT -> ToggleValue.OFF
-            SystemToggle.NFC -> NfcAdapter.getDefaultAdapter(context)?.let { SystemToggleSignals.fromBoolean(it.isEnabled) }
-            SystemToggle.LOCATION -> locationValue()
-            SystemToggle.AUTO_BRIGHTNESS -> autoBrightnessValue()
-        }
-    }.getOrNull()
-
-    private fun airplaneOn(): Boolean = globalInt(Settings.Global.AIRPLANE_MODE_ON) == 1
-
-    private fun interruptionFilterValue(): ToggleValue? =
-        notificationManager?.let { SystemToggleSignals.fromInterruptionFilter(it.currentInterruptionFilter) }
-
-    private fun locationValue(): ToggleValue? =
-        locationManager?.let { SystemToggleSignals.fromBoolean(it.isLocationEnabled) }
-
-    private fun autoBrightnessValue(): ToggleValue? = runCatching {
-        SystemToggleSignals.fromBoolean(
-            Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-        )
-    }.getOrNull()
-
-    private fun globalInt(name: String): Int? =
-        runCatching { Settings.Global.getInt(resolver, name) }.getOrNull()
-
-    private fun globalFlag(name: String): ToggleValue? =
-        globalInt(name)?.let { SystemToggleSignals.fromBoolean(it != 0) }
 
     // --- island ---
 
@@ -299,9 +258,8 @@ class SystemToggleIslandController(
         private const val SETTINGS_PACKAGE = "com.android.settings"
 
         // Hidden constants: the keys and the action are stable since long before API 35.
-        private const val BLUETOOTH_ON = "bluetooth_on"
-        private const val MOBILE_DATA = "mobile_data"
-        private const val WIFI_ON = "wifi_on"
+        internal const val BLUETOOTH_ON = "bluetooth_on"
+        internal const val MOBILE_DATA = "mobile_data"
         const val HOTSPOT_STATE_ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED"
         const val HOTSPOT_STATE_EXTRA = "wifi_state"
     }

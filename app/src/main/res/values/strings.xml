@@ -2210,6 +2210,12 @@
     <string name="bluetooth_island_desc">Shows the battery for a moment when it connects. Earphones only show the music.</string>
     <string name="panel_brightness">Brightness</string>
     <string name="panel_volume">Media volume</string>
+    <string name="panel_hotspot">Hotspot</string>
+    <string name="panel_toggle_on">On</string>
+    <string name="panel_toggle_off">Off</string>
+    <string name="panel_toggle_settings">Open its settings</string>
+    <string name="panel_needs_policy">Allow Hyper Bridge to control Do Not Disturb to use this button</string>
+    <string name="panel_needs_write">Allow Hyper Bridge to change system settings to use this button</string>
     <string name="panel_torch">Torch</string>
     <string name="panel_add_app">Add an app</string>
     <string name="panel_remove_app">Remove</string>
@@ -2471,10 +2477,12 @@
     <string name="reminder_one">Pending</string>
     <string name="reminder_many">%1$d pending</string>
     <string name="hotspot_devices_label">Connected devices</string>
-    <string name="hotspot_desc">Shows on the capsule of the app the connected devices and their speed while you share your connection.</string>
+    <string name="hotspot_desc">Shows on the capsule of the app the connected devices and the speed of the mobile data, with what the phone uses, while you share your connection.</string>
     <string name="hotspot_download">Download</string>
     <string name="hotspot_upload">Upload</string>
-    <string name="hotspot_session">This session: %s</string>
+    <string name="hotspot_hide">Hide</string>
+    <string name="hotspot_turn_off">Turn off in Settings</string>
+    <string name="hotspot_used">Mobile data since %1$s: %2$s</string>
     <plurals name="hotspot_devices">
         <item quantity="one">%d device connected</item>
         <item quantity="other">%d devices connected</item>

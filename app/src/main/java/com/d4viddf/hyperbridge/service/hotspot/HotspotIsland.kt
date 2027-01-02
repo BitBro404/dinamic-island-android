@@ -12,6 +12,7 @@ import com.d4viddf.hyperbridge.R
 import com.d4viddf.hyperbridge.service.BridgeNotificationChannels
 import com.d4viddf.hyperbridge.service.capsule.CapsuleEvent
 import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
+import java.util.Date
 
 /** Only for the capsule: HyperOS already has an island of its own for the hotspot. The capsule reads the speed while it shows it. */
 class HotspotIsland(private val context: Context) {
@@ -37,6 +38,7 @@ class HotspotIsland(private val context: Context) {
         val wanted = text.takeIf { isEnabled }
         // The same notice again would bring back an island the user took away.
         if (wanted == shown) return
+        if (shown == null) start = Start(Date(), Hotspot.traffic())
         shown = wanted
         if (wanted == null) CapsuleIslands.drop(NOTIFICATION_ID) else CapsuleIslands.take(context, NOTIFICATION_ID, build(Hotspot.devices(wanted)))
     }
@@ -47,7 +49,7 @@ class HotspotIsland(private val context: Context) {
         return NotificationCompat.Builder(context, BridgeNotificationChannels.ACTIVE)
             .setSmallIcon(R.drawable.ic_toggle_hotspot)
             .setLargeIcon(icon)
-            .setContentTitle(context.getString(R.string.system_toggle_hotspot))
+            .setContentTitle(context.getString(R.string.panel_hotspot))
             .setContentText(devices?.let { context.resources.getQuantityString(R.plurals.hotspot_devices, it, it) })
             .setContentIntent(PendingIntent.getActivity(context, NOTIFICATION_ID, settings, PendingIntent.FLAG_IMMUTABLE))
             // One more device is not a new notice.
@@ -58,11 +60,17 @@ class HotspotIsland(private val context: Context) {
             }
     }
 
+    class Start(val at: Date, val traffic: Hotspot.Traffic)
+
     companion object {
         val NOTIFICATION_ID = "hyperbridge_hotspot".hashCode()
         const val EXTRA_DEVICES = "hyper_hotspot_devices"
         private const val ICON_PX = 96
         private val GREEN = Color.parseColor("#34C759")
+
+        /** Since when the card counts: the hotspot was turned on, or the app started with it on. */
+        @Volatile var start: Start? = null
+            private set
 
         /** The unit the user chose. */
         @Volatile var isMbps = true

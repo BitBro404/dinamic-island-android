@@ -2,6 +2,7 @@ package com.d4viddf.hyperbridge.service.hotspot
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,13 +25,39 @@ class HotspotTest {
         assertNull(Hotspot.devices(null))
     }
 
+    private fun traffic(megabytes: Int) = Hotspot.Traffic(downloaded = megabytes * 1_000_000L, uploaded = megabytes * 100_000L)
+
     @Test
-    fun theRateIsInBitsPerSecond() {
-        assertEquals(4_000_000L, Hotspot.rate(1_000_000, 2_000_000, 2_000))
-        assertEquals(0L, Hotspot.rate(5, 5, 2_000))
-        assertNull("the counter starts again with the hotspot", Hotspot.rate(2_000_000, 10, 2_000))
-        assertNull("the phone does not tell", Hotspot.rate(-1, -1, 2_000))
-        assertNull(Hotspot.rate(0, 5, 0))
+    fun theSpeedIsTheAverageOfWhatAndroidTellsInJumps() {
+        val meter = SpeedMeter()
+        // 1 MB per second, told every six seconds.
+        (0..30 step 2).forEach { second -> meter.add(second * 1_000L, traffic(second / 6 * 6)) }
+        val download = meter.speed()!!.download
+        assertTrue("$download", download in 6_000_000L..10_000_000L)
+        assertEquals(download / 10, meter.speed()!!.upload)
+    }
+
+    @Test
+    fun oneJumpIsNotASpeedYet() {
+        val meter = SpeedMeter()
+        assertNull(meter.speed())
+        meter.add(0, traffic(0))
+        meter.add(2_000, traffic(6))
+        assertNull(meter.speed())
+        meter.add(6_000, traffic(6))
+        assertEquals(8_000_000L, meter.speed()!!.download)
+    }
+
+    @Test
+    fun theSpeedStartsAgainAfterAPauseOrWhenTheCountersDo() {
+        val meter = SpeedMeter()
+        (0..8 step 2).forEach { meter.add(it * 1_000L, traffic(it)) }
+        meter.add(10_000, traffic(1))
+        assertNull("the counters went back", meter.speed())
+        (12..20 step 2).forEach { meter.add(it * 1_000L, traffic(it)) }
+        assertNotNull(meter.speed())
+        meter.add(90_000, traffic(900))
+        assertNull("nobody was looking", meter.speed())
     }
 
     @Test

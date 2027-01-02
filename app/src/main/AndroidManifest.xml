@@ -32,6 +32,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Quick timers in the panel, started in the clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Do Not Disturb and silence in the quick panel. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Brightness slider in the quick panel. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />

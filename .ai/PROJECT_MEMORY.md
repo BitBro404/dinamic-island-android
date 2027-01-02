@@ -16,3 +16,6 @@
 - Si la cápsula propia está activada y el servicio de accesibilidad lleva 10 s caído, sale un aviso (`capsuleDown`, `ServiceHealthNotifier.showCapsuleDown`). Reinstalar encima con `adb install -r` conserva el permiso de accesibilidad.
 - Al responder desde la barra, WhatsApp vuelve a publicar el aviso con el mensaje del usuario al final (`person` igual a `style.user`) y sin botón "marcar como leído". El historial de respuesta aparece también en mensajes ajenos, así que no basta para reconocer una respuesta propia.
 - Cada fotograma de la ventana de la cápsula cuesta unos 11 ms de CPU, dibuje lo que dibuje: para gastar menos hay que dibujar menos veces.
+- El tráfico de los equipos del hotspot no aparece en los contadores de `ap0` que lee la app (`TrafficStats`): pasa por BPF offload. Sí aparece en los de datos móviles, a golpes de 4 a 8 s. Probar siempre con una descarga real de internet, no con un ping al teléfono.
+- `IslandSheet` la comparten el panel, el clima y las notas. La tarjeta del clima ya es desplazable: hacer desplazable la hoja cierra la app.
+- Para abrir una pantalla de Ajustes hacen falta `NEW_TASK` y `CLEAR_TASK`; sin ellos vuelve la que ya estaba abierta.

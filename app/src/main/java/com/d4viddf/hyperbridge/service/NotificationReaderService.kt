@@ -111,6 +111,8 @@ import com.d4viddf.hyperbridge.service.payment.PaymentIslandController
 import com.d4viddf.hyperbridge.service.debugging.DebuggingIslandController
 import com.d4viddf.hyperbridge.service.privacy.PrivacyIndicatorIslandController
 import com.d4viddf.hyperbridge.service.systemtoggles.SystemToggleIslandController
+import com.d4viddf.hyperbridge.service.systemtoggles.SystemToggleSignals
+import com.d4viddf.hyperbridge.service.systemtoggles.ToggleValue
 import com.d4viddf.hyperbridge.util.ShizukuManager
 import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
 import kotlinx.coroutines.CoroutineScope
@@ -230,6 +232,9 @@ class NotificationReaderService : NotificationListenerService() {
     private val dismissedWidgetIds = ConcurrentHashMap.newKeySet<Int>()
     private val activeWidgets = ConcurrentHashMap.newKeySet<Int>()
     private val hotspotIsland by lazy { HotspotIsland(this) }
+    private var hotspotJob: Job? = null
+    private val HOTSPOT_SNOOZE_MS = 60 * 60_000L
+    private val HOTSPOT_READ_MS = 5_000L
     /** The last set openGym told, for when its rest ends. */
     @Volatile private var gymSet: String? = null
     private val appLabelCache = ConcurrentHashMap<String, String>()
@@ -378,6 +383,8 @@ class NotificationReaderService : NotificationListenerService() {
                 Intent.ACTION_USER_PRESENT -> {
                     onUserPresent()
                 }
+                SystemToggleIslandController.HOTSPOT_STATE_ACTION ->
+                    onHotspotState(intent.getIntExtra(SystemToggleIslandController.HOTSPOT_STATE_EXTRA, -1))
             }
         }
     }
@@ -408,6 +415,7 @@ class NotificationReaderService : NotificationListenerService() {
         filter.addAction(Intent.ACTION_SCREEN_ON)
         filter.addAction(Intent.ACTION_SCREEN_OFF)
         filter.addAction(Intent.ACTION_USER_PRESENT)
+        filter.addAction(SystemToggleIslandController.HOTSPOT_STATE_ACTION)
         registerReceiver(systemReceiver, filter)
         
         val clickFilter = IntentFilter("com.d4viddf.hyperbridge.ISLAND_CLICKED")
@@ -509,7 +517,8 @@ class NotificationReaderService : NotificationListenerService() {
             restOverIslandActive = active
             updatePermanentIsland()
         }
-        serviceScope.launch { preferences.hotspotIslandFlow.collectLatest { hotspotIsland.setEnabled(it) } }
+        serviceScope.launch { preferences.hotspotIslandFlow.collectLatest { hotspotIsland.setEnabled(it); snoozeHotspotNotice() } }
+        serviceScope.launch { CapsuleIslands.active.collectLatest { snoozeHotspotNotice() } }
         serviceScope.launch { preferences.hotspotMbpsFlow.collectLatest { HotspotIsland.isMbps = it } }
         pendingReminder = PendingReminder(
             this, serviceScope, preferences.reminderMinutesFlow,
@@ -762,7 +771,10 @@ class NotificationReaderService : NotificationListenerService() {
             if (::vpnIslandController.isInitialized) vpnIslandController.onSourceNotificationRemoved(it)
             if (::debuggingIslandController.isInitialized) debuggingIslandController.onSourceNotificationRemoved(it)
             if (::pcLinkIslandController.isInitialized) pcLinkIslandController.onSourceNotificationRemoved(it)
-            if (Hotspot.isHotspot(it.packageName, it.notification.channelId)) hotspotIsland.update(null)
+            if (Hotspot.isHotspot(it.packageName, it.notification.channelId)) {
+                // Put off by the app itself: the hotspot is still on.
+                if (reason == REASON_SNOOZED) watchHotspot() else onHotspotOff()
+            }
             if (OpenGym.isWorkout(it.packageName, it.notification.channelId)) gymSet = null
             if (forgetNativeIsland(it.key)) {
                 updatePermanentIsland()
@@ -1530,7 +1542,10 @@ class NotificationReaderService : NotificationListenerService() {
             if (::vpnIslandController.isInitialized) vpnIslandController.onSourceNotificationPosted(it)
             if (::debuggingIslandController.isInitialized) debuggingIslandController.onSourceNotificationPosted(it)
             if (::pcLinkIslandController.isInitialized) pcLinkIslandController.onSourceNotificationPosted(it)
-            if (Hotspot.isHotspot(it.packageName, it.notification.channelId)) hotspotIsland.update(resolveText(it.notification.extras))
+            if (Hotspot.isHotspot(it.packageName, it.notification.channelId)) {
+                hotspotIsland.update(resolveText(it.notification.extras))
+                snoozeHotspotNotice(it)
+            }
             if (OpenGym.isWorkout(it.packageName, it.notification.channelId)) rememberGymSet(it.notification.extras)
             // HyperOS keeps an island added with the screen off hidden; openGym's own alert covers that case.
             if (OpenGym.isRestOver(it.packageName, it.notification.channelId) && ::restOverIsland.isInitialized &&
@@ -3280,9 +3295,9 @@ class NotificationReaderService : NotificationListenerService() {
             try {
                 val currentNotifications = activeNotifications ?: return@launch
                 val systemNotificationKeys = currentNotifications.map { it.key }.toSet()
-                hotspotIsland.update(
-                    currentNotifications.find { Hotspot.isHotspot(it.packageName, it.notification.channelId) }?.let { resolveText(it.notification.extras) }
-                )
+                val snoozed = snoozedHotspotNotice()
+                hotspotIsland.update((hotspotNotice(currentNotifications) ?: snoozed)?.let { resolveText(it.notification.extras) })
+                if (snoozed != null) watchHotspot()
 
                 var nativeChanged = false
                 for (sbn in currentNotifications) {
@@ -3406,6 +3421,45 @@ class NotificationReaderService : NotificationListenerService() {
                 Log.e(TAG, "Error syncing notifications", e)
             }
         }
+    }
+
+    private fun hotspotNotice(all: Array<StatusBarNotification>?): StatusBarNotification? =
+        all?.find { Hotspot.isHotspot(it.packageName, it.notification.channelId) }
+
+    private fun snoozedHotspotNotice(): StatusBarNotification? = runCatching { hotspotNotice(snoozedNotifications) }.getOrNull()
+
+    /**
+     * HyperOS draws its own island for this notice, and it shows behind a short capsule. An app cannot bring a snoozed
+     * notice back, so it returns by itself after a while in case the capsule is gone by then.
+     */
+    private fun snoozeHotspotNotice(notice: StatusBarNotification? = hotspotNotice(activeNotificationsOrNull())) {
+        if (notice == null || !CapsuleIslands.active.value || !hotspotIsland.isEnabled) return
+        runCatching { snoozeNotification(notice.key, HOTSPOT_SNOOZE_MS) }.onFailure { Log.w(TAG, "Could not snooze the hotspot: ${it.javaClass.simpleName}") }
+    }
+
+    /** Nothing tells when a snoozed notice changes, so it is read while the hotspot is on. */
+    @Synchronized
+    private fun watchHotspot() {
+        if (hotspotJob?.isActive == true) return
+        hotspotJob = serviceScope.launch {
+            while (true) {
+                if (isScreenOn) snoozedHotspotNotice()?.let { hotspotIsland.update(resolveText(it.notification.extras)) }
+                delay(HOTSPOT_READ_MS)
+            }
+        }
+    }
+
+    private fun onHotspotState(state: Int) {
+        when (SystemToggleSignals.fromHotspotState(state)) {
+            ToggleValue.ON -> watchHotspot()
+            ToggleValue.OFF -> onHotspotOff()
+            else -> Unit
+        }
+    }
+
+    private fun onHotspotOff() {
+        hotspotJob?.cancel()
+        hotspotIsland.update(null)
     }
 
     private fun isSourceNotificationActive(sourceKey: String): Boolean {

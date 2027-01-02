@@ -12,6 +12,7 @@ object Hotspot {
 
     /** Only for its own interface, so what the phone itself uses does not count. */
     private val INTERFACE = Regex("""(ap|softap|swlan|ap_br_ap)\d+""")
+    private const val SHORT_RATE = 4
     private val NUMBER = Regex("""\d+""")
 
     fun isHotspot(packageName: String, channelId: String?): Boolean = packageName == "android" && channelId == "HOTSPOT_NOTIFICATION"
@@ -33,6 +34,16 @@ object Hotspot {
     /** Bits per second, or null when two readings cannot be compared. */
     fun rate(before: Long, now: Long, ms: Long): Long? =
         if (before < 0 || now < before || ms <= 0) null else (now - before) * 8_000 / ms
+
+    /** Next to the camera there is no room for the unit, nor for five digits. */
+    fun shortRateText(bits: Long?, isMbps: Boolean, locale: Locale): String {
+        val amount = rateText(bits, isMbps, locale).substringBefore(' ')
+        return when {
+            bits == null || amount.length <= SHORT_RATE -> amount
+            isMbps -> "${(bits / 1_000_000.0).roundToLong()}"
+            else -> "${(bits / 1_000_000.0).roundToLong()}k"
+        }
+    }
 
     fun rateText(bits: Long?, isMbps: Boolean, locale: Locale): String = when {
         bits == null -> "–"

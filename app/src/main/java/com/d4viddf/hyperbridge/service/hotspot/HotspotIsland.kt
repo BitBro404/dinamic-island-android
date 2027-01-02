@@ -17,7 +17,8 @@ import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
 class HotspotIsland(private val context: Context) {
     private var text: String? = null
     private var shown: String? = null
-    private var isEnabled = false
+    var isEnabled = false
+        private set
 
     /** [noticeText] is null when the hotspot is off. */
     @Synchronized

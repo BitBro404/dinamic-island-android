@@ -203,6 +203,7 @@ private fun CapsuleSettings(style: CapsuleStyle, move: (CapsuleStyle) -> Unit, d
         save(style.copy(wideWidth = if (it) (style.restWidth(isWide = true) * 100).roundToInt() else null))
     }
     style.wideWidth?.let { wide -> Setting(R.string.look_wide_width, wide, CapsuleStyle.WIDTH, " %") { style.copy(wideWidth = it) } }
+    SwitchRow(R.string.look_contracts, R.string.look_contracts_desc, style.contracts) { save(style.copy(contracts = it)) }
     Setting(R.string.capsule_style_height, style.height, CapsuleStyle.HEIGHT, " %") { style.copy(height = it) }
     Setting(R.string.capsule_style_x, style.offsetX, CapsuleStyle.OFFSET_X, " dp") { style.copy(offsetX = it) }
     Setting(R.string.capsule_style_y, style.offsetY, CapsuleStyle.OFFSET_Y, " dp") { style.copy(offsetY = it) }

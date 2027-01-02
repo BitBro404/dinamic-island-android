@@ -1,7 +1,7 @@
 package com.d4viddf.hyperbridge.service.payment
 
 /** What a payment that already happened says: a purchase of Google Wallet, or a movement of a digital wallet. Kept in memory only, never stored or logged. */
-data class PaymentNotice(val merchant: String, val detail: String, val amount: String?, val approved: Boolean) {
+data class PaymentNotice(val merchant: String, val detail: String, val amount: String?, val approved: Boolean, val rejected: Boolean = false) {
     companion object {
         private const val WALLET_PACKAGE = "com.google.android.apps.walletnfcrel"
         private const val PURCHASES_CHANNEL = "tapandpay.transactions.low"
@@ -28,6 +28,9 @@ data class PaymentNotice(val merchant: String, val detail: String, val amount: S
             RegexOption.IGNORE_CASE
         )
 
+        /** A refund or a payment that waits is not approved, but it did not fail either. */
+        private val refused = Regex("rechaz|declin|denied|deneg|\\bfall(?:ó|o|id)|\\bfailed|\\berror|no se pudo|could not|couldn't", RegexOption.IGNORE_CASE)
+
         fun isPurchase(packageName: String, channelId: String?, isGroupSummary: Boolean): Boolean =
             packageName == WALLET_PACKAGE && channelId == PURCHASES_CHANNEL && !isGroupSummary
 
@@ -44,7 +47,7 @@ data class PaymentNotice(val merchant: String, val detail: String, val amount: S
             val amount = (amountRegex.find(text) ?: amountRegex.find(title))
                 ?.value?.replace('\u00A0', ' ')?.replace('\u202F', ' ')?.trimEnd('.', ',')
             // The merchant name is not checked: a shop may be called "Fallabella".
-            return PaymentNotice(title, text, amount, approved = amount != null && !notApproved.containsMatchIn(text))
+            return PaymentNotice(title, text, amount, approved = amount != null && !notApproved.containsMatchIn(text), rejected = amount != null && refused.containsMatchIn(text))
         }
     }
 }

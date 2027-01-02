@@ -168,7 +168,9 @@ class CapsuleWindow(
         val isWide = when (slots.first().kind) {
             CapsulePolicy.Kind.MUSIC -> nowPlaying.current.value?.isWide(style) == true
             CapsulePolicy.Kind.WEATHER -> isWeatherWide(style)
-            CapsulePolicy.Kind.ISLAND -> CapsuleIslands.state.value.islands.firstOrNull { it.id == slots.first().id }?.isWide(style) == true
+            CapsulePolicy.Kind.ISLAND -> CapsuleIslands.state.value.islands.let { all ->
+                all.firstOrNull { it.id == slots.first().id }?.atRest(style, all)?.isWide(style) == true
+            }
         }
         val (left, right) = style.edges(screen, isWide)
         val at = x / metrics.density

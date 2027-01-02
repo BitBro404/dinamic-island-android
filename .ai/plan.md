@@ -1072,7 +1072,7 @@ Accesibilidad reactivada por el usuario y comprobada. Siguiente paso: pruebas re
 
 Siguiente paso: prueba real 160 (usuario), junto con 149 y 153.
 
-## Píldora que se contrae a los 5 segundos (pendiente de aprobación, 2027-01-01)
+## Píldora que se contrae a los 5 segundos (aprobado, 2027-01-01)
 
 ### Hechos
 - La cápsula ya tiene dos anchos: el normal (`width`, 36 % de fábrica) y el de avisos con texto (`wideWidth` o normal + 14, hasta 52 %). Hoy un aviso con texto queda ancho todo el tiempo (`CapsuleIsland.isWide`).
@@ -1098,12 +1098,12 @@ Siguiente paso: prueba real 160 (usuario), junto con 149 y 153.
 - Base visual: estilos actuales de la app y el dibujo enseñado.
 
 ### Tareas
-- [ ] 161. Regla de cuándo está contraída, función pura. Pruebas: antes y después de 5 s, excepciones, lado personalizado, ajuste apagado, avance sin novedad, hotspot con otro número de equipos
-- [ ] 162. Total por app. Pruebas: un chat, varios, otra app, sin conteo
-- [ ] 163. Pago rechazado. Pruebas: aprobado, rechazado y neutro, en español e inglés
-- [ ] 164. Contenido corto de cada tipo y animación; la franja de toque sigue al ancho (161-163)
-- [ ] 165. Ajuste. Pruebas: se guarda, un estilo guardado antes lo recibe activado, los temas lo conservan
-- [ ] 166. Suite, `assembleRelease`, instalación, capturas de la franja superior y medida de consumo (161-165)
+- [x] 161. Regla de cuándo está contraída, función pura. Pruebas: antes y después de 5 s, excepciones, lado personalizado, ajuste apagado, avance sin novedad, hotspot con otro número de equipos
+- [x] 162. Total por app. Pruebas: un chat, varios, otra app, sin conteo
+- [x] 163. Pago rechazado. Pruebas: aprobado, rechazado y neutro, en español e inglés
+- [x] 164. Contenido corto de cada tipo y animación; la franja de toque sigue al ancho (161-163)
+- [x] 165. Ajuste. Pruebas: se guarda, un estilo guardado antes lo recibe activado, los temas lo conservan
+- [x] 166. Suite, `assembleRelease`, instalación, capturas de la franja superior y medida de consumo (161-165)
 - [ ] 167. Prueba real: mensaje, pago, hotspot y archivo (usuario)
 
 ### Criterios de aceptación
@@ -1119,4 +1119,12 @@ Siguiente paso: prueba real 160 (usuario), junto con 149 y 153.
 ### Exclusiones
 - Cambiar la tarjeta abierta, elegir los segundos y contraer la música o el clima. Sin dependencias, permisos ni cambios de esquema.
 
-Siguiente paso: aprobación del usuario.
+### Estado (2027-01-01)
+- 935 pruebas, 0 fallos; `assembleRelease` correcto; instalada; 0 cierres.
+- Comprobado en el teléfono: el hotspot llega ancho, se contrae y se ensancha al volver; la carga se contrae a rayo y círculo.
+- Sin prueba automática ni real: que otro número de equipos ensanche la píldora.
+- Isla de HyperOS detrás de la píldora: la app pospone una hora el aviso `HOTSPOT_NOTIFICATION` mientras la cápsula está activa y el ajuste del hotspot encendido (aprobado por el usuario). Android no deja a la app devolverlo antes. El aviso pospuesto se lee cada 5 s con la pantalla encendida; el apagado llega por `WIFI_AP_STATE_CHANGED`.
+- Comprobado: el aviso queda pospuesto y la píldora sigue.
+- Sin comprobar: que el número cambie con otro equipo, y apagar y volver a encender el hotspot. Si el número no cambia, la alternativa es dejar la píldora ancha con el hotspot encendido.
+
+Siguiente paso: prueba real 167 (usuario).

@@ -46,4 +46,13 @@ class HotspotTest {
         listOf("ap0", "softap0", "swlan0", "ap_br_ap0").forEach { assertTrue(it, Hotspot.isInterface(it)) }
         listOf("wlan0", "ccmni1", "p2p0", "lo", "tap0").forEach { assertFalse(it, Hotspot.isInterface(it)) }
     }
+
+    @Test
+    fun theShortRateHasNoUnitAndFits() {
+        assertEquals("12.4", Hotspot.shortRateText(12_400_000, isMbps = true, Locale.US))
+        assertEquals("240", Hotspot.shortRateText(240_000_000, isMbps = true, Locale.US))
+        assertEquals("850", Hotspot.shortRateText(850_000, isMbps = false, Locale.US))
+        assertEquals("12k", Hotspot.shortRateText(12_400_000, isMbps = false, Locale.US))
+        assertEquals("–", Hotspot.shortRateText(null, isMbps = false, Locale.US))
+    }
 }

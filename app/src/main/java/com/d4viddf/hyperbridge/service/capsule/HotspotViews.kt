@@ -76,7 +76,10 @@ private fun hotspotSpeed(): HotspotSpeed {
 }
 
 @Composable
-private fun speedText(bits: Long?): String = Hotspot.rateText(bits, HotspotIsland.isMbps, LocalConfiguration.current.locales[0])
+private fun speedText(bits: Long?, isShort: Boolean = false): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return if (isShort) Hotspot.shortRateText(bits, HotspotIsland.isMbps, locale) else Hotspot.rateText(bits, HotspotIsland.isMbps, locale)
+}
 
 /** The speed at the left of the camera and the devices at the right. */
 @Composable
@@ -93,7 +96,7 @@ internal fun RowScope.HotspotSide(island: CapsuleIsland, isLeft: Boolean, side: 
     Column(Modifier.weight(1f)) {
         listOf("↓ " to speed.download, "↑ " to speed.upload).forEach { (arrow, bits) ->
             BasicText(
-                arrow + speedText(bits), maxLines = 1, softWrap = false,
+                arrow + speedText(bits, island.isShort), maxLines = 1, softWrap = false,
                 style = LocalTextStyle.current.merge(TextStyle(color = color, fontWeight = FontWeight.SemiBold, lineHeight = size * 1.15f)),
                 autoSize = TextAutoSize.StepBased(minFontSize = size * 0.6f, maxFontSize = size)
             )

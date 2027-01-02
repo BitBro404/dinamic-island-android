@@ -42,6 +42,8 @@ data class CapsuleStyle(
     val notices: NoticeStyle = NoticeStyle(),
     /** With a text next to the camera. Null: a bit more than [width]. */
     val wideWidth: Int? = null,
+    /** What arrives goes back to [width] after a moment. */
+    val contracts: Boolean = true,
     /** Of the open card: percent of the normal width, and distance from its place in dp. */
     val openWidth: Int = 100,
     val openX: Int = 0,

@@ -30,8 +30,22 @@ class CapsuleIsland(
     val app: CapsuleApp?,
     val event: CapsuleEvent?,
     val level: NoticeLevel,
-    val notification: Notification
-)
+    val notification: Notification,
+    /** Like [since], but also moves with what is worth reading again without going to the front. */
+    val changedAt: Long = since,
+    /** Its moment is over, so the closed capsule only shows what fits at the normal width. */
+    val isShort: Boolean = false
+) {
+    /** The [content] of the card stays in the original one. [all] has the other chats of its app. */
+    fun short(all: List<CapsuleIsland>): CapsuleIsland {
+        val unread = app?.packageName?.takeIf { isChat }?.let { name ->
+            CapsulePolicy.unread(name, all.filter { it.isChat }.map { it.app?.packageName to it.notification.extras.getInt(CapsuleIslands.EXTRA_UNREAD) })
+        }
+        return CapsuleIsland(id, content.short(unread), pictures, actions, since, tint, app, event, level, notification, changedAt, isShort = true)
+    }
+
+    private val isChat get() = tint == CapsuleTint.MESSAGE || level == NoticeLevel.SOCIAL
+}
 
 /** The app behind a notice. [color] comes from its [icon]. */
 class CapsuleApp(val packageName: String, val label: String, val icon: Bitmap?, val color: Color?)
@@ -139,11 +153,13 @@ object CapsuleIslands {
         // Only transfers mark their downloads.
         val isTransfer = type == NotificationType.DOWNLOAD.name && mark != null
         val isWorkout = type == NotificationType.TIMER.name && source != null && OpenGym.isOpenGym(source)
+        val isPayment = id == PaymentIslandController.NOTIFICATION_ID
         val isNotice = type == NotificationType.MESSAGE.name || type == NotificationType.STANDARD.name
         val content = (focus ?: standard(notification) ?: return null).let {
             when {
                 isNotice && app?.icon != null -> it.named(APP_ICON, extras.getInt(EXTRA_UNREAD), mark)
                 isCharging -> it.charging()
+                isPayment && app?.icon != null -> it.copy(shortPic = APP_ICON)
                 isWorkout -> it.workout()
                 isTransfer -> it.copy(mark = mark)
                 else -> it
@@ -163,10 +179,11 @@ object CapsuleIslands {
         // A timer or a download that moves on has nothing new to say.
         val isRepeated = previous != null && (previous.notification === notification || isRunning ||
             notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || previous.content == content)
+        val now = SystemClock.elapsedRealtime()
         return CapsuleIsland(
             id = id,
             content = content,
-            pictures = if (!withPictures) emptyMap() else listOfNotNull(content.leftPic, content.rightPic, content.smallPic, content.cardPic).distinct()
+            pictures = if (!withPictures) emptyMap() else listOfNotNull(content.leftPic, content.rightPic, content.smallPic, content.cardPic, content.shortPic).distinct()
                 .mapNotNull { key -> (if (key == APP_ICON) app?.icon else picture(key)?.let { bitmap(context, it) })?.let { key to it } }.toMap(),
             actions = content.actions.mapNotNull { (key, title) ->
                 val action = action(key) ?: return@mapNotNull null
@@ -174,7 +191,9 @@ object CapsuleIslands {
                 val icon = if (label.isEmpty() && withPictures) action.getIcon()?.let { bitmap(context, it) } else null
                 CapsuleAction(label, icon, action)
             },
-            since = if (isRepeated) previous.since else SystemClock.elapsedRealtime(),
+            since = if (isRepeated) previous.since else now,
+            // One more device on the hotspot, or one less.
+            changedAt = if (isRepeated && (id != HotspotIsland.NOTIFICATION_ID || previous.content == content)) previous.changedAt else now,
             tint = CapsuleTint.of(type, isCharging, content),
             event = CapsuleEvent.of(type, isCharging),
             level = when (id) {
@@ -183,7 +202,8 @@ object CapsuleIslands {
                 HotspotIsland.NOTIFICATION_ID -> NoticeLevel.HOTSPOT
                 else -> if (isTransfer) NoticeLevel.TRANSFER else NoticeLevel.of(type, source, extras.getBoolean(EXTRA_PERMANENT) && !isRunning, levels)
             },
-            app = app,
+            // A payment keeps its own colors: it only needs the icon.
+            app = app.takeIf { !isPayment },
             notification = notification
         )
     }

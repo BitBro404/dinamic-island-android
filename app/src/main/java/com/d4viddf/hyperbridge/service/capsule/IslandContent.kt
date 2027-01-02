@@ -46,7 +46,9 @@ data class IslandContent(
     /** How many messages wait in the chat, next to its name; null for one or none. */
     val count: String? = null,
     /** The name of the [CapsuleIcon] that tells a like, a comment or a new follower. */
-    val mark: String? = null
+    val mark: String? = null,
+    /** The icon of a short notice whose usual one tells how it went. */
+    val shortPic: String? = null
 ) {
     /** Closed, it only tells the app, with its icon [appPic], and who or what it is about. The card keeps the rest. */
     fun named(appPic: String, unread: Int = 0, mark: String? = null): IslandContent =
@@ -55,6 +57,19 @@ data class IslandContent(
             leftPic = appPic, leftText = null, rightText = title, cardPic = cardPic ?: leftPic ?: smallPic,
             count = if (unread > 1) "· $unread" else null, mark = mark
         )
+
+    /** What fits next to the camera at the normal width. [unread] is only for messages, and takes the place of the name. */
+    fun short(unread: Int?): IslandContent {
+        if ((leftPic ?: smallPic) == null) return this
+        fun String.ifFits() = takeIf { unread == null && length <= SidesStyle.SHORT_TEXT }
+        return copy(
+            leftPic = shortPic ?: leftPic, rightPic = if (shortPic != null) leftPic else rightPic,
+            leftText = leftText?.ifFits(), rightText = progress?.let { "$it%" } ?: rightText?.ifFits(),
+            // The user may have asked for them at a side.
+            title = cardTitle(), detail = detail ?: rightText ?: leftText,
+            count = unread?.let { if (it > 99) "99+" else "$it" }
+        )
+    }
 
     /** The title brings the exercise and its set, see [com.d4viddf.hyperbridge.service.gym.OpenGym.title]. */
     fun workout(): IslandContent {

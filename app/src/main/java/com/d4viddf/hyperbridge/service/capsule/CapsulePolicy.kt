@@ -13,8 +13,16 @@ object CapsulePolicy {
     fun isShown(enabled: Boolean, islandsOnHyperOs: Boolean, isUpright: Boolean, isUnlocked: Boolean): Boolean =
         enabled && !islandsOnHyperOs && isUpright && isUnlocked
 
-    /** How long something new stays in front before it takes its place. */
-    const val ARRIVAL_MS = 6_000L
+    /** How long something new stays in front, and wide, before it takes its place. */
+    const val ARRIVAL_MS = 5_000L
+    /** Their text matters all the time. */
+    private val LONG = setOf(NoticeLevel.CALL, NoticeLevel.TRAVEL, NoticeLevel.WORKOUT)
+
+    fun isShort(level: NoticeLevel, changedAt: Long, now: Long): Boolean = level !in LONG && now - changedAt >= ARRIVAL_MS
+
+    /** How many messages of [packageName] there are in [waiting], which has the ones of each chat. */
+    fun unread(packageName: String, waiting: List<Pair<String?, Int>>): Int =
+        waiting.filter { it.first == packageName }.sumOf { it.second.coerceAtLeast(1) }
 
     /** The first one is drawn big and the second as a bubble. The first of [levels] leads, and the newest within it. */
     fun order(islands: List<Island>, musicSince: Long?, hasWeather: Boolean, levels: List<NoticeLevel> = NoticeLevel.entries): List<Slot> {

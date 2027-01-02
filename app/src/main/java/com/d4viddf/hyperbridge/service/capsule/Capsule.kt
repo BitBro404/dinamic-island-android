@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -139,8 +140,8 @@ private const val HALO_OUT_MS = 900
 private const val NEW_ISLAND_MS = 1_500L
 
 internal fun CapsuleIsland.isWide(style: CapsuleStyle): Boolean {
-    val auto = event == CapsuleEvent.CHARGING || event == CapsuleEvent.HOTSPOT || content.clock == null && !showsEvent(style) && style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
-        listOfNotNull(content.leftText, content.rightText).any { it.length > SidesStyle.SHORT_TEXT || content.progress != null }
+    val auto = !isShort && (event == CapsuleEvent.CHARGING || event == CapsuleEvent.HOTSPOT || content.clock == null && !showsEvent(style) && style.notices.closedShows != NoticeStyle.Shows.ICON && !showsPhoto(style.notices) &&
+        listOfNotNull(content.leftText, content.rightText).any { it.length > SidesStyle.SHORT_TEXT || content.progress != null })
     return style.sidesOf(sideScope, app?.packageName).isWide(auto) {
         when (it) {
             SideStyle.Shows.TEXT -> content.detail ?: content.rightText ?: content.leftText
@@ -149,6 +150,21 @@ internal fun CapsuleIsland.isWide(style: CapsuleStyle): Boolean {
             else -> null
         }
     }
+}
+
+/** As the closed capsule shows it at [now]. */
+internal fun CapsuleIsland.atRest(style: CapsuleStyle, all: List<CapsuleIsland>, now: Long = SystemClock.elapsedRealtime()): CapsuleIsland =
+    if (style.contracts && CapsulePolicy.isShort(level, changedAt, now)) short(all) else this
+
+/** Wakes up once, when its moment ends. */
+@Composable
+private fun CapsuleIsland.resting(style: CapsuleStyle, all: List<CapsuleIsland>): CapsuleIsland {
+    var now by remember(id, changedAt) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(id, changedAt) {
+        delay(changedAt + CapsulePolicy.ARRIVAL_MS - SystemClock.elapsedRealtime())
+        now = SystemClock.elapsedRealtime()
+    }
+    return remember(this, style.contracts, all, now) { atRest(style, all, now) }
 }
 
 internal fun NowPlaying.isWide(style: CapsuleStyle): Boolean = style.sidesOf(SideScope.MUSIC, controller.packageName).isWide(auto = false) {
@@ -248,7 +264,7 @@ internal fun Capsule(
     val isWide = when (front?.kind) {
         CapsulePolicy.Kind.MUSIC -> music?.isWide(style) == true
         CapsulePolicy.Kind.WEATHER -> isWeatherWide(style)
-        else -> frontIsland?.isWide(style) == true
+        else -> frontIsland?.resting(style, state.islands)?.isWide(style) == true
     }
     val restWidth = screenWidth * style.restWidth(isWide)
     val width by animateDpAsState(if (open) cardWidth else restWidth, shape, label = "width")
@@ -351,7 +367,7 @@ internal fun Capsule(
                             if (isCard) {
                                 val swipes = Modifier.cardSwipes(onUp = onCollapse, onSide = { _ -> onDismiss(slot.id, true) })
                                 IslandCard(it, swipes, onCollapse, onOpened = { onDismiss(slot.id, false) })
-                            } else IslandRest(it, restHeight)
+                            } else IslandRest(it.resting(style, state.islands), restHeight)
                         }
                     }
                 }

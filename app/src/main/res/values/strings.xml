@@ -2405,6 +2405,8 @@
     <string name="look_sides">Sides</string>
     <string name="look_wide">Its own width with text</string>
     <string name="look_wide_desc">For notices with a text next to the camera. Off, they are a bit wider than the rest.</string>
+    <string name="look_contracts">Shrink after 5 seconds</string>
+    <string name="look_contracts_desc">A notice arrives wide and then keeps its icon and a number. Calls, routes and workouts stay wide.</string>
     <string name="look_wide_width">Width with text</string>
     <string name="look_open_card">Open island</string>
     <string name="look_shape">Shape and color</string>

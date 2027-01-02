@@ -70,4 +70,12 @@ class PaymentNoticeTest {
         }
         assertFalse(isMovement("Recibiste $50.000 de Ana", packageName = "com.davivienda.daviviendaapp"))
     }
+
+    @Test
+    fun onlyAClearRefusalIsRejected() {
+        listOf("Tu pago de $20.000 fue rechazado", "$5.00 declined", "Tu compra de $ 5.000 falló", "No se pudo pagar $ 5.000", "Payment of $5.00 failed")
+            .forEach { assertTrue(it, PaymentNotice.parse("Nequi", it).rejected) }
+        listOf("Recibiste $50.000 de Ana", "Reembolso de $ 5.000", "Pago de $ 5.000 pendiente", "Pagaste $12.500 en Falabella", "Revisa tu tarjeta")
+            .forEach { assertFalse(it, PaymentNotice.parse("Nequi", it).rejected) }
+    }
 }

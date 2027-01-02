@@ -2281,6 +2281,8 @@
     <string name="look_sides">Lados</string>
     <string name="look_wide">Ancho propio con texto</string>
     <string name="look_wide_desc">Para avisos con texto junto a la cámara. Apagado, son un poco más anchos que el resto.</string>
+    <string name="look_contracts">Contraer a los 5 segundos</string>
+    <string name="look_contracts_desc">El aviso llega ancho y luego deja su icono y un número. Las llamadas, las rutas y el entrenamiento siguen anchos.</string>
     <string name="look_wide_width">Ancho con texto</string>
     <string name="look_open_card">Isla abierta</string>
     <string name="look_shape">Forma y color</string>

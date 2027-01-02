@@ -91,6 +91,7 @@ class CapsuleStyleTest {
     fun aStyleSavedBeforeTheNewOptionsLooksTheSame() {
         val old = CapsuleStyle.decode("""{"cover":"CIRCLE","spins":true}""")
         assertEquals(CapsuleStyle(cover = CapsuleStyle.CoverShape.CIRCLE, spins = true), old)
+        assertTrue("the short pill is for everyone", old.contracts)
         assertTrue(!old.wavy && !old.eventIcons && old.halo == CapsuleStyle.Halo.OFF && old.accentFrom == CapsuleStyle.AccentFrom.CONTENT)
         assertEquals(CapsuleStyle.HALO.last, CapsuleStyle.decode("""{"haloStrength":900}""").haloStrength)
     }

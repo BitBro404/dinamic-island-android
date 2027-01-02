@@ -157,8 +157,8 @@ class CapsulePolicyTest {
     @Test
     fun whatArrivesLeadsForAMomentAndThenWaitsAsTheBubble() {
         assertEquals(listOf(island(2), music), frontAt(10, chat))
-        assertEquals(listOf(island(2), music), frontAt(6_009, chat))
-        assertEquals(listOf(music, island(2)), frontAt(6_010, chat))
+        assertEquals(listOf(island(2), music), frontAt(5_009, chat))
+        assertEquals(listOf(music, island(2)), frontAt(5_010, chat))
         assertEquals("the charger too", listOf(island(8), music), frontAt(10, charging))
         assertEquals("the newest of two", island(3), frontAt(30, chat, Island(3, since = 20, NoticeLevel.SYSTEM)).first())
     }
@@ -186,5 +186,21 @@ class CapsulePolicyTest {
         assertEquals(1, front(listOf(workout), 60_000))
         assertEquals(2, front(listOf(workout, message), 101_000))
         assertEquals(1, front(listOf(workout, message), 107_000))
+    }
+
+    @Test
+    fun aNoticeGetsShortWhenItsMomentEnds() {
+        fun isShort(now: Long, level: NoticeLevel = NoticeLevel.SOCIAL) = CapsulePolicy.isShort(level, changedAt = 10_000, now = now)
+        assertEquals(false, isShort(14_999))
+        assertEquals(true, isShort(15_000))
+        listOf(NoticeLevel.CALL, NoticeLevel.TRAVEL, NoticeLevel.WORKOUT).forEach { assertEquals(it.name, false, isShort(60_000, it)) }
+        listOf(NoticeLevel.HOTSPOT, NoticeLevel.TRANSFER, NoticeLevel.GOOGLE, NoticeLevel.SYSTEM).forEach { assertEquals(it.name, true, isShort(60_000, it)) }
+    }
+
+    @Test
+    fun countsTheMessagesOfOneApp() {
+        val waiting = listOf("whatsapp" to 3, "telegram" to 4, "whatsapp" to 0, null to 9)
+        assertEquals("a chat that does not tell counts as one", 4, CapsulePolicy.unread("whatsapp", waiting))
+        assertEquals(4, CapsulePolicy.unread("telegram", waiting))
     }
 }

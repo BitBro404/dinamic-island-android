@@ -78,9 +78,9 @@ internal fun CapsuleIsland.accent(style: CapsuleStyle): Color? {
     return if (app?.packageName in style.notices.appColors) own else style.accentOr(own)
 }
 
-internal fun CapsuleIsland.showsPhoto(notices: NoticeStyle): Boolean = notices.closedShows == NoticeStyle.Shows.PHOTO && app?.icon != null
+internal fun CapsuleIsland.showsPhoto(notices: NoticeStyle): Boolean = !isShort && notices.closedShows == NoticeStyle.Shows.PHOTO && app?.icon != null
 
-internal fun CapsuleIsland.showsEvent(style: CapsuleStyle): Boolean = style.eventIcons && event != null
+internal fun CapsuleIsland.showsEvent(style: CapsuleStyle): Boolean = event != null && (style.eventIcons || isShort)
 
 /** The color of an app goes before the one of the kind of notice. */
 internal fun CapsuleIsland.shownTint(notices: NoticeStyle): CapsuleTint? = tint.takeIf { app?.packageName !in notices.appColors }
@@ -156,11 +156,11 @@ private fun RowScope.NoticeSide(island: CapsuleIsland, isLeft: Boolean, side: Si
     val color = side.color?.let { LocalInk.current.accent(safeParseColorFallback(it, Color.White)) } ?: LocalInk.current.main
     val isPhoto = island.showsPhoto(notices)
     val clock = clockText(content.clock)
-    val hasText = notices.closedShows != NoticeStyle.Shows.ICON && !isPhoto
+    val hasText = island.isShort || notices.closedShows != NoticeStyle.Shows.ICON && !isPhoto
     val right = clock ?: content.rightText ?: content.leftText
     if (isLeft) {
         if (isPhoto) Picture(island.app?.icon, picture, shape)
-        else if (notices.closedShows != NoticeStyle.Shows.TEXT) Picture(island.pictures[content.leftPic ?: content.smallPic], picture, shape)
+        else if (notices.closedShows != NoticeStyle.Shows.TEXT || island.isShort) Picture(island.pictures[content.leftPic ?: content.smallPic], picture, shape)
         content.leftText?.takeIf { hasText && it != right }?.let { RestText(it, size, TextAlign.Start, scrolls = notices.scrolls, color = color) }
         return
     }
@@ -171,6 +171,8 @@ private fun RowScope.NoticeSide(island: CapsuleIsland, isLeft: Boolean, side: Si
     content.mark?.let(CapsuleIcon.byName::get)?.let {
         Icon(it.vector, it.label(LocalConfiguration.current.locales[0].language), Modifier.size(height * 0.4f), tint = color)
     }
+    // The short text already is the percentage, and both do not fit.
+    if (island.isShort && content.progress != null) return
     if (content.progress != null && clock == null) Ring(content.progress, island.readableAccent(), height * 0.5f * side.iconSize / 100)
     else if (isPhoto && clock == null) Picture(island.pictures[content.cardPic ?: content.leftPic ?: content.smallPic], picture, shape)
     else if (right == null) Picture(island.pictures[content.rightPic], picture, shape)
@@ -214,6 +216,7 @@ private fun RowScope.ChargingSide(island: CapsuleIsland, isLeft: Boolean, side: 
     if (!isLeft) return Ring(island.content.progress ?: 0, color ?: island.readableAccent(), height * 0.5f * side.iconSize / 100)
     val size = with(LocalDensity.current) { (height * 0.38f * side.textSize / 100).toSp() }
     Picture(island.pictures[island.content.smallPic], height * 0.42f * side.iconSize / 100, RectangleShape)
+    if (island.isShort) return
     // Next to the camera there is little room, and a smaller word is better than half of it.
     BasicText(
         island.content.cardTitle().orEmpty(), Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,

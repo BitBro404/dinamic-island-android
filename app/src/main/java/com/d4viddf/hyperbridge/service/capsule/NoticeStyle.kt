@@ -29,7 +29,7 @@ data class NoticeStyle(
     /** Small ones at the right instead of the whole width. */
     val compactButtons: Boolean = false,
     val colorTitle: Boolean = false,
-    /** How long a new notice stays open; 0 leaves it to each notice. */
+    /** How long a new notice opens by itself; 0 leaves it closed until it is tapped. */
     val seconds: Int = 0,
     val color: ColorFrom = ColorFrom.NOTICE,
     /** By package name. They go before everything else. */
@@ -55,8 +55,8 @@ data class NoticeStyle(
         APP(R.string.notice_color_app)
     }
 
-    /** [asked] is what the notice wants; one that does not open by itself stays closed. */
-    fun openSeconds(asked: Int): Int = if (asked == 0 || seconds == 0) asked else seconds
+    /** [asked] is what the notice wants. A call opens anyway: its buttons are how it is answered. */
+    fun openSeconds(asked: Int, isCall: Boolean): Int = if (asked == 0 || seconds == 0 && isCall) asked else seconds
 
     /** Null when nothing gives it a color. */
     fun accent(packageName: String?, notice: Color?, app: Color?): Color? =

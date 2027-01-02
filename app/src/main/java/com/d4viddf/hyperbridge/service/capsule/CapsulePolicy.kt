@@ -7,29 +7,33 @@ object CapsulePolicy {
     /** One thing to show. [id] is only used by [Kind.ISLAND]. */
     data class Slot(val kind: Kind, val id: Int = 0)
 
-    data class Island(val id: Int, val since: Long)
+    data class Island(val id: Int, val since: Long, val level: NoticeLevel = NoticeLevel.SYSTEM)
 
     /** An island that only HyperOS can draw would be hidden under the capsule, so it steps aside for it. */
     fun isShown(enabled: Boolean, islandsOnHyperOs: Boolean, isUpright: Boolean, isUnlocked: Boolean): Boolean =
         enabled && !islandsOnHyperOs && isUpright && isUnlocked
 
+    /** The first one is drawn big and the second as a bubble. The highest level leads, and the newest within it. */
+    fun order(islands: List<Island>, musicSince: Long?, hasWeather: Boolean): List<Slot> =
+        islands.sortedWith(compareBy<Island> { it.level }.thenByDescending { it.since }).map { Slot(Kind.ISLAND, it.id) } +
+            listOfNotNull(Slot(Kind.MUSIC).takeIf { musicSince != null }, Slot(Kind.WEATHER).takeIf { hasWeather })
+
     /**
-     * The first one is drawn big and the second as a bubble. The
-     * newest leads and weather is always last.
+     * The user brought [chosen] to the front at [chosenAt]. It stays there until something new of its level or higher
+     * arrives: music is below every notice, and weather below everything.
      */
-    fun order(islands: List<Island>, musicSince: Long?, hasWeather: Boolean): List<Slot> {
-        val going = islands.map { it.since to Slot(Kind.ISLAND, it.id) } + listOfNotNull(musicSince?.let { it to Slot(Kind.MUSIC) })
-        return going.sortedByDescending { it.first }.map { it.second } + listOfNotNull(Slot(Kind.WEATHER).takeIf { hasWeather })
+    fun lead(islands: List<Island>, musicSince: Long?, hasWeather: Boolean, chosen: Slot?, chosenAt: Long): List<Slot> {
+        val slots = order(islands, musicSince, hasWeather)
+        if (chosen == null || chosen !in slots) return slots
+        val level = islands.firstOrNull { chosen == Slot(Kind.ISLAND, it.id) }?.level
+        val isOvertaken = islands.any { it.id != chosen.id && it.since > chosenAt && (level == null || it.level <= level) } ||
+            chosen.kind == Kind.WEATHER && musicSince != null && musicSince > chosenAt
+        return if (isOvertaken) slots else listOf(chosen) + (slots - chosen)
     }
 
-    /** The user brought [chosen] to the front at [chosenAt]; it stays there until something newer arrives. */
-    fun lead(slots: List<Slot>, newest: Long, chosen: Slot?, chosenAt: Long): List<Slot> =
-        if (chosen !in slots || newest > chosenAt) slots
-        else listOfNotNull(chosen) + (slots - setOfNotNull(chosen))
-
-    /** The one after [front] in [order], back to the first at the end. Null when there is nothing else. */
-    fun next(order: List<Slot>, front: Slot?): Slot? =
-        order.getOrNull((order.indexOf(front) + 1) % order.size.coerceAtLeast(1)).takeIf { it != front }
+    /** The one [step] places after [front] in [order], going around at both ends. Null when there is nothing else. */
+    fun next(order: List<Slot>, front: Slot?, step: Int = 1): Slot? =
+        order.getOrNull((order.indexOf(front) + step).mod(order.size.coerceAtLeast(1))).takeIf { it != front }
 
     /** Weather is always there, so it never takes the place of a bubble. */
     fun bubble(slots: List<Slot>): Slot? = slots.getOrNull(1)?.takeIf { it.kind != Kind.WEATHER }

@@ -3,7 +3,9 @@ package com.d4viddf.hyperbridge.service
 data class MessageContentCandidate(
     val sender: String?,
     val text: String?,
-    val timestamp: Long? = null
+    val timestamp: Long? = null,
+    /** Written by the user of the phone, or by nobody in particular. */
+    val isOwn: Boolean = false
 )
 
 data class ResolvedNotificationContent(
@@ -16,6 +18,10 @@ data class ResolvedNotificationContent(
 
 /** Resolves display content without depending on any app-specific notification shape. */
 object NotificationContentResolver {
+    /** The app shows the conversation again with what the user just answered at the end. */
+    fun isOwnReply(messages: List<MessageContentCandidate>, hasReplyHistory: Boolean): Boolean =
+        messages.lastOrNull()?.isOwn == true && (hasReplyHistory || messages.any { !it.isOwn })
+
     fun resolve(
         title: CharSequence?,
         text: CharSequence?,

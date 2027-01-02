@@ -12,8 +12,8 @@ enum class IslandTrigger(val labelRes: Int, val key: String, default: Kind, val 
     DOUBLE_TAP(R.string.island_double_tap, "island_double_tap", Kind.NONE, isTap = true),
     LONG_PRESS_LEFT(R.string.island_long_press_left, "island_long_press_left", Kind.WEATHER, isTap = true, needsCapsule = false),
     LONG_PRESS_RIGHT(R.string.island_long_press_right, "island_long_press_right", Kind.PANEL, isTap = true, needsCapsule = false),
-    SWIPE_LEFT(R.string.island_swipe_left, "island_swipe_left", Kind.DELETE, isTap = false),
-    SWIPE_RIGHT(R.string.island_swipe_right, "island_swipe_right", Kind.DELETE, isTap = false),
+    SWIPE_LEFT(R.string.island_swipe_left, "island_swipe_left", Kind.BROWSE, isTap = false),
+    SWIPE_RIGHT(R.string.island_swipe_right, "island_swipe_right", Kind.BROWSE, isTap = false),
     SWIPE_UP(R.string.island_swipe_up, "island_swipe_up", Kind.HIDE, isTap = false),
     SWIPE_DOWN(R.string.island_swipe_down, "island_swipe_down", Kind.SHADE, isTap = false);
 

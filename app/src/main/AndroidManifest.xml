@@ -26,6 +26,10 @@
 
     <!-- Name and battery of earphones or a watch when they connect. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Loudness of the music for its wave. Android asks for the microphone to measure the output; nothing is recorded. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Quick timers in the panel, started in the clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Brightness slider in the quick panel. -->

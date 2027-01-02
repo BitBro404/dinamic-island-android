@@ -24,6 +24,7 @@ object SettingsKeys {
     const val FLOATING_SETUP_CONFIRMED_PACKAGES = "floating_setup_confirmed_packages"
     const val BRIDGE_ALL_APPS_ENABLED = "bridge_all_apps_enabled"
     const val AUTO_ADD_NEW_APPS = "auto_add_new_apps"
+    const val KNOWN_APPS_ENABLED = "known_apps_enabled"
 
     // Global Configs
     const val GLOBAL_FLOAT = "global_float"

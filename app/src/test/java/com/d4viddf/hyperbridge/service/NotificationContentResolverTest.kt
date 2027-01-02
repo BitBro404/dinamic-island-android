@@ -98,4 +98,31 @@ class NotificationContentResolverTest {
         assertEquals("hello", content.text)
         assertFalse(content.hasMessageContent)
     }
+
+    private fun isOwnReply(vararg messages: MessageContentCandidate, hasReplyHistory: Boolean = false) =
+        NotificationContentResolver.isOwnReply(messages.toList(), hasReplyHistory)
+
+    private val theirs = MessageContentCandidate("Alice", "hello")
+    private val mine = MessageContentCandidate("You", "on my way", isOwn = true)
+
+    @Test
+    fun aConversationThatEndsWithTheUserIsAnOwnReply() {
+        assertTrue(isOwnReply(theirs, mine))
+        assertTrue(isOwnReply(theirs, MessageContentCandidate("Bob", "hi"), mine))
+        assertTrue(isOwnReply(mine, hasReplyHistory = true))
+    }
+
+    @Test
+    fun anAnswerToTheUserIsNotAnOwnReply() {
+        assertFalse(isOwnReply(theirs, mine, theirs, hasReplyHistory = true))
+        assertFalse(isOwnReply(theirs, hasReplyHistory = true))
+        assertFalse(isOwnReply())
+    }
+
+    /** Some apps do not say who wrote any of the messages, and those must not be lost. */
+    @Test
+    fun messagesWithoutASenderAreNotOwnReplies() {
+        assertFalse(isOwnReply(mine))
+        assertFalse(isOwnReply(mine, mine))
+    }
 }

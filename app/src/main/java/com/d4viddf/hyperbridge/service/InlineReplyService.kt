@@ -6,18 +6,23 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.Outline
 import android.graphics.PixelFormat
-import android.os.Build
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +31,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,16 +54,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -66,8 +90,16 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.d4viddf.hyperbridge.R
+import com.d4viddf.hyperbridge.models.ActiveIsland
+import com.d4viddf.hyperbridge.receiver.IslandActionReceiver
+import com.d4viddf.hyperbridge.service.capsule.CapsuleApp
+import com.d4viddf.hyperbridge.service.capsule.CapsuleIslands
+import com.d4viddf.hyperbridge.service.capsule.Ink
+import com.d4viddf.hyperbridge.service.capsule.Picture
+import com.d4viddf.hyperbridge.service.message.ReplyDrafts
 import com.d4viddf.hyperbridge.ui.theme.HyperBridgeTheme
-import androidx.core.graphics.toColorInt
+import kotlinx.coroutines.delay
 
 fun safeParseColorFallback(hex: String?, fallback: Color): Color {
     if (hex == null) return fallback
@@ -112,12 +144,16 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
             return START_NOT_STICKY
         }
 
-        showOverlay(pendingIntent, resultKey, packageName)
+        val sourceKey = intent.getStringExtra(IslandActionReceiver.EXTRA_SOURCE_KEY)
+        showOverlay(pendingIntent, resultKey, packageName, sourceKey)
         return START_NOT_STICKY
     }
 
-    private fun showOverlay(pendingIntent: PendingIntent, resultKey: String, packageName: String) {
+    private fun showOverlay(pendingIntent: PendingIntent, resultKey: String, packageName: String, sourceKey: String?) {
         if (composeView != null) return
+        // Read once: the island can end while the user writes.
+        val island = sourceKey?.let { NotificationReaderService.instance?.islandOf(it) }
+        val draftKey = sourceKey ?: packageName
 
         composeView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@InlineReplyService)
@@ -137,7 +173,7 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
 
                 val replyModule = activeTheme?.apps?.get(packageName)?.replyConfig ?: activeTheme?.defaultReply
                 
-                val useBlur = replyModule?.useBlur ?: true
+                val useBlur = replyModule?.useBlur ?: false
                 val tfCornerRadius = replyModule?.textfieldCornerRadius ?: 24
                 val btnCornerRadius = replyModule?.sendButtonCornerRadius ?: 24
 
@@ -147,7 +183,8 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
                 val colorMode = replyModule?.colorMode ?: com.d4viddf.hyperbridge.models.theme.ColorMode.DEFAULT
 
                 HyperBridgeTheme {
-                    var message by remember { mutableStateOf("") }
+                    var message by remember { mutableStateOf(drafts.of(draftKey)) }
+                    var outcome by remember { mutableStateOf<Int?>(null) }
                     val focusRequester = remember { FocusRequester() }
 
                     LaunchedEffect(Unit) {
@@ -158,10 +195,26 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
                         }
                     }
 
+                    val app = remember { CapsuleIslands.app(this@InlineReplyService, packageName) }
+                    // Readable on the black card.
+                    val accent = Ink.on(Color.Black).accent(app.color)
+                    fun submit(text: String, isChoice: Boolean) {
+                        if (outcome == R.string.reply_sent) return
+                        message = text
+                        val sent = drafts.submit(draftKey, text) { sendReply(pendingIntent, resultKey, text, isChoice) }
+                        if (text.isNotBlank()) outcome = if (sent) R.string.reply_sent else R.string.reply_failed
+                    }
+                    LaunchedEffect(outcome) {
+                        if (outcome != R.string.reply_sent) return@LaunchedEffect
+                        sourceKey?.let { NotificationReaderService.instance?.dismissIslandAfterAction(it) }
+                        delay(SENT_MS)
+                        removeOverlayAndStop()
+                    }
+
                     val isMaterialYou = colorMode == com.d4viddf.hyperbridge.models.theme.ColorMode.MATERIAL_YOU
-                    val tfBgColor = if (isMaterialYou) MaterialTheme.colorScheme.surfaceVariant else (tfBgColorHex?.let { safeParseColorFallback(it, MaterialTheme.colorScheme.surfaceVariant) } ?: MaterialTheme.colorScheme.surfaceVariant)
-                    val sendParsedColor = if (isMaterialYou) MaterialTheme.colorScheme.primary else (sendColorHex?.let { safeParseColorFallback(it, MaterialTheme.colorScheme.primary) } ?: MaterialTheme.colorScheme.primary)
-                    val txtColor = if (isMaterialYou) MaterialTheme.colorScheme.onSurface else (txtColorHex?.let { safeParseColorFallback(it, MaterialTheme.colorScheme.onSurface) } ?: MaterialTheme.colorScheme.onSurface)
+                    val tfBgColor = if (isMaterialYou) MaterialTheme.colorScheme.surfaceVariant else (tfBgColorHex?.let { safeParseColorFallback(it, MaterialTheme.colorScheme.surfaceVariant) } ?: TILE)
+                    val sendParsedColor = if (isMaterialYou) MaterialTheme.colorScheme.primary else (sendColorHex?.let { safeParseColorFallback(it, MaterialTheme.colorScheme.primary) } ?: accent)
+                    val txtColor = if (isMaterialYou) MaterialTheme.colorScheme.onSurface else (txtColorHex?.let { safeParseColorFallback(it, MaterialTheme.colorScheme.onSurface) } ?: Color.White)
 
                     Box(
                         modifier = Modifier
@@ -175,131 +228,92 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
                             },
                         contentAlignment = Alignment.BottomCenter
                     ) {
-                        Row(
-                            modifier = Modifier
+                        var cardRect by remember { mutableStateOf(Rect()) }
+                        val currentView = LocalView.current
+                        LaunchedEffect(cardRect, useBlur) {
+                            val wParams = currentView.layoutParams as? WindowManager.LayoutParams ?: return@LaunchedEffect
+                            if (!useBlur || cardRect.isEmpty) return@LaunchedEffect
+                            val corner = CARD_CORNER.value * currentView.resources.displayMetrics.density
+                            currentView.outlineProvider = object : ViewOutlineProvider() {
+                                override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(cardRect, corner)
+                            }
+                            wParams.flags = wParams.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                            wParams.blurBehindRadius = 50
+                            runCatching { windowManager?.updateViewLayout(currentView, wParams) }
+                        }
+                        Column(
+                            Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
                                 .imePadding()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            var tfRect by remember { mutableStateOf(android.graphics.Rect()) }
-                            var btnRect by remember { mutableStateOf(android.graphics.Rect()) }
-
-                            val currentView = LocalView.current
-                            val displayMetrics = currentView.resources.displayMetrics
-                            
-                            LaunchedEffect(tfRect, btnRect, tfCornerRadius, btnCornerRadius, useBlur) {
-                                if (useBlur && !tfRect.isEmpty && !btnRect.isEmpty) {
-                                    currentView.outlineProvider = object : ViewOutlineProvider() {
-                                        override fun getOutline(view: android.view.View, outline: Outline) {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                                val path = android.graphics.Path()
-                                                path.addRoundRect(
-                                                    android.graphics.RectF(tfRect),
-                                                    tfCornerRadius.toFloat() * displayMetrics.density,
-                                                    tfCornerRadius.toFloat() * displayMetrics.density,
-                                                    android.graphics.Path.Direction.CW
-                                                )
-                                                path.addRoundRect(
-                                                    android.graphics.RectF(btnRect),
-                                                    btnCornerRadius.toFloat() * displayMetrics.density,
-                                                    btnCornerRadius.toFloat() * displayMetrics.density,
-                                                    android.graphics.Path.Direction.CW
-                                                )
-                                                outline.setPath(path)
-                                            }
-                                        }
-                                    }
-                                    val wParams = currentView.layoutParams as? WindowManager.LayoutParams
-                                    if (wParams != null) {
-                                        wParams.flags = wParams.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            wParams.blurBehindRadius = 50
-                                        }
-                                        try { windowManager?.updateViewLayout(currentView, wParams) } catch (_: Exception) {}
-                                    }
-                                } else {
-                                    currentView.outlineProvider = null
-                                    val wParams = currentView.layoutParams as? WindowManager.LayoutParams
-                                    if (wParams != null) {
-                                        wParams.flags = wParams.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-                                        try { windowManager?.updateViewLayout(currentView, wParams) } catch (_: Exception) {}
-                                    }
-                                }
-                            }
-
-                            
-                            Box(modifier = Modifier
-                                .weight(1f)
-                                .heightIn(
-                                    min = 56.dp,
-                                    max = 200.dp
-                                )
+                                .padding(12.dp)
                                 .onGloballyPositioned { coords ->
                                     val b = coords.boundsInWindow()
-                                    tfRect = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                                    cardRect = Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
                                 }
-                            ) {
-                                // Background Layer
-                                Box(modifier = Modifier
-                                    .matchParentSize()
-                                    .background(if (useBlur) tfBgColor.copy(alpha = 0.5f) else tfBgColor, RoundedCornerShape(tfCornerRadius.dp))
-                                )
-                                
-                                // Content Layer (Sharp)
+                                .clip(RoundedCornerShape(CARD_CORNER))
+                                .background(Color.Black.copy(alpha = if (useBlur) 0.7f else 1f))
+                                // Touches on the card must not reach what closes it.
+                                .pointerInput(Unit) { detectTapGestures { } }
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            island?.let { ReplyHeader(it, app) }
+                            val choices = remember { choicesOf(island, resultKey) }
+                            if (choices.isNotEmpty()) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    choices.forEach { choice ->
+                                        Text(
+                                            choice, color = Color.White, fontSize = 14.sp, maxLines = 1,
+                                            modifier = Modifier.clip(CircleShape).background(TILE)
+                                                .clickable(role = Role.Button) { submit(choice, isChoice = true) }
+                                                .heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextField(
                                     value = message,
-                                    onValueChange = { message = it },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(focusRequester),
-                                    placeholder = { Text(androidx.compose.ui.res.stringResource(com.d4viddf.hyperbridge.R.string.reply_hint)) },
-                                    textStyle = androidx.compose.ui.text.TextStyle(color = txtColor),
+                                    onValueChange = {
+                                        message = it
+                                        drafts.keep(draftKey, it)
+                                        outcome = null
+                                    },
+                                    modifier = Modifier.weight(1f).heightIn(min = 56.dp, max = 200.dp).focusRequester(focusRequester),
+                                    shape = RoundedCornerShape(tfCornerRadius.dp),
+                                    placeholder = {
+                                        Text(
+                                            island?.let { stringResource(R.string.reply_to, it.title) } ?: stringResource(R.string.reply_hint),
+                                            color = txtColor.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    textStyle = TextStyle(color = txtColor, fontSize = 16.sp),
                                     colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = Color.Transparent,
-                                        unfocusedContainerColor = Color.Transparent,
+                                        focusedContainerColor = tfBgColor,
+                                        unfocusedContainerColor = tfBgColor,
+                                        cursorColor = sendParsedColor,
                                         focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                        disabledContainerColor = Color.Transparent,
-                                        disabledIndicatorColor = Color.Transparent
+                                        unfocusedIndicatorColor = Color.Transparent
                                     ),
                                     maxLines = 4,
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                    keyboardActions = KeyboardActions(
-                                        onSend = {
-                                            sendReply(pendingIntent, resultKey, message)
-                                        }
-                                    )
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                                    keyboardActions = KeyboardActions(onSend = { submit(message, isChoice = false) })
                                 )
-                            }
-                            
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = 8.dp)
-                                    .size(56.dp)
-                                    .onGloballyPositioned { coords ->
-                                        val b = coords.boundsInWindow()
-                                        btnRect = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
-                                    }
-                            ) {
-                                // Background Layer
-                                Box(modifier = Modifier
-                                    .matchParentSize()
-                                    .background(if (useBlur) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(btnCornerRadius.dp))
-                                )
-                                
-                                // Content Layer (Sharp)
+                                val canSend = message.isNotBlank() && outcome != R.string.reply_sent
                                 IconButton(
-                                    onClick = { sendReply(pendingIntent, resultKey, message) },
-                                    modifier = Modifier.fillMaxSize()
+                                    onClick = { submit(message, isChoice = false) },
+                                    enabled = canSend,
+                                    modifier = Modifier.size(56.dp).background(if (canSend) sendParsedColor else TILE, RoundedCornerShape(btnCornerRadius.dp))
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Send,
-                                        contentDescription = "Send",
-                                        tint = if (message.isNotBlank()) sendParsedColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        Icons.AutoMirrored.Filled.Send, stringResource(R.string.reply_send),
+                                        tint = if (canSend) Ink.on(sendParsedColor).main else Color.White.copy(alpha = 0.38f)
                                     )
                                 }
+                            }
+                            outcome?.let {
+                                Text(stringResource(it), color = Color.White, fontSize = 13.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                             }
                         }
                     }
@@ -338,23 +352,22 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
         }
     }
 
-    private fun sendReply(pendingIntent: PendingIntent, resultKey: String, message: String) {
-        if (message.isBlank()) return
-        
-        try {
-            val replyIntent = Intent()
-            val bundle = Bundle()
-            bundle.putCharSequence(resultKey, message)
-            
-            val remoteInput = RemoteInput.Builder(resultKey).build()
-            RemoteInput.addResultsToIntent(arrayOf(remoteInput), replyIntent, bundle)
-            
-            pendingIntent.send(this, 0, replyIntent)
-        } catch (e: PendingIntent.CanceledException) {
-            Log.e("InlineReplyService", "PendingIntent canceled", e)
-        }
-        
-        removeOverlayAndStop()
+    /** The quick replies the app brings with its own field. */
+    private fun choicesOf(island: ActiveIsland?, resultKey: String): List<String> =
+        island?.sourceSbn?.notification?.actions.orEmpty().flatMap { it.remoteInputs.orEmpty().toList() }
+            .firstOrNull { it.resultKey == resultKey }?.choices.orEmpty().map { it.toString() }.filter { it.isNotBlank() }
+
+    /** @return false when the app behind it no longer takes it. */
+    private fun sendReply(pendingIntent: PendingIntent, resultKey: String, message: String, isChoice: Boolean): Boolean = try {
+        val replyIntent = Intent()
+        val results = Bundle().apply { putCharSequence(resultKey, message) }
+        RemoteInput.addResultsToIntent(arrayOf(RemoteInput.Builder(resultKey).build()), replyIntent, results)
+        RemoteInput.setResultsSource(replyIntent, if (isChoice) RemoteInput.SOURCE_CHOICE else RemoteInput.SOURCE_FREE_FORM_INPUT)
+        pendingIntent.send(this, 0, replyIntent)
+        true
+    } catch (e: PendingIntent.CanceledException) {
+        Log.e("InlineReplyService", "PendingIntent canceled", e)
+        false
     }
 
     private fun removeOverlayAndStop() {
@@ -375,4 +388,37 @@ class InlineReplyService : Service(), LifecycleOwner, ViewModelStoreOwner, Saved
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
     }
+
+    private companion object {
+        /** Outlives the service, which ends each time the card closes. */
+        val drafts = ReplyDrafts()
+        val CARD_CORNER = 30.dp
+        val TILE = Color(0xFF2C2C2E)
+        const val SENT_MS = 700L
+    }
 }
+
+/** Who wrote and what, so the answer does not have to be written from memory. */
+@Composable
+private fun ReplyHeader(island: ActiveIsland, app: CapsuleApp) {
+    val context = LocalContext.current
+    val picture = remember {
+        val photo = island.sourceSbn?.notification?.getLargeIcon()
+        runCatching { photo?.loadDrawable(context)?.toBitmap(PICTURE_PX, PICTURE_PX) }.getOrNull() ?: app.icon
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Picture(picture, 40.dp, CircleShape)
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    island.title, Modifier.weight(1f, fill = false), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(app.label, color = Ink.on(Color.Black).soft, fontSize = 12.sp, maxLines = 1)
+            }
+            Text(island.text, color = Ink.on(Color.Black).soft, fontSize = 14.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private const val PICTURE_PX = 120

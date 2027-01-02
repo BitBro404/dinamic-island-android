@@ -540,3 +540,116 @@ Hechos: `PermanentIslandManager` ya combina `ownCapsuleFlow` e `IslandGestureSer
 Sin dependencias, permisos ni cambios de base de datos. Verificar: `./gradlew testDebugUnitTest assembleRelease`.
 
 Estado: 851 pruebas, 0 fallos; release instalada. Con accesibilidad activa no sale ningún aviso al arrancar. Confirmado por el usuario en el teléfono: el aviso sale y la cápsula vuelve. Sin probar: la limpieza real de Xiaomi al bloquear.
+
+## Jerarquía de avisos, ondas de música y respuesta (aprobado por el usuario, con permiso de micrófono y estilos actuales)
+
+**Objetivo:** que salgan los avisos de Google y Xiaomi, que el foco siga la jerarquía del usuario, que la música se vea como ondas que reaccionan al sonido y que responder sea más cómodo.
+
+### Hechos
+- `isAppAllowed` descarta sin dejar rastro todo aviso de una app no activada en la biblioteca. La biblioteca solo lista apps con icono, así que `com.google.android.gms` no se puede activar.
+- Google Calendar no está instalado en el teléfono (sí Xiaomi Calendar). Drive, Meet, Gmail y Wallet sí, con permiso para avisar.
+- `CapsulePolicy.order` pone delante lo más reciente. La lista de "Prioridad de apps" no influye: `handleLimitReached` no se llama desde ningún sitio.
+- No hay ningún filtro por app abierta. En `CapsuleIslands.read`, un aviso con `FLAG_ONLY_ALERT_ONCE` cuenta como repetido y no se anuncia.
+- `Bars` repite alturas fijas; no escucha nada.
+- `InlineReplyService` es una barra inferior sin remitente ni mensaje; pierde el texto al tocar fuera o si el envío falla. `BaseTranslator` quita "Responder" cuando se elimina el aviso original.
+- No existe DESIGN.md.
+
+### Supuestos
+- La causa de que falten Google y Xiaomi es la lista de apps activadas. Sin comprobar: el teléfono no deja leerla por USB.
+- La causa del caso "WhatsApp abierto" es la marca de repetido. Sin comprobar.
+
+### Diseño
+- Niveles: 0 llamadas; 1 Teams, ClickUp e IA (Claude, ChatGPT, Gemini); 2 WhatsApp y redes sociales; 3 Google; 4 sistema, Xiaomi y demás apps; 5 música; 6 clima. Dentro de un nivel, lo más reciente.
+- El nivel más alto ocupa la cápsula y se abre solo. Uno inferior que llega va a la burbuja si es el segundo; si no, espera turno. Cambiar a mano sigue funcionando hasta que llegue algo nuevo.
+- Una sola vez se activan las apps instaladas de los niveles 1 a 3, las de Xiaomi con icono y `com.google.android.gms`. Después se pueden apagar y se respeta. En Google y Xiaomi se ignoran los avisos permanentes de servicio y los de importancia mínima.
+- Ondas: `Visualizer` de Android sobre la salida de sonido, solo con música sonando, pantalla encendida y cápsula visible. Nada se guarda ni se envía. Sin permiso o sin señal, onda simulada.
+- Respuesta: mejorar la pantalla actual, no crear otra.
+
+### Tareas
+- [x] 86. Registrar en Diagnóstico el descarte por app no activada. Con avisos reales, confirmar las dos causas supuestas; si son otras, parar y replantear
+- [x] 87. Activación única de las apps y filtro de avisos permanentes. Pruebas: se activan una vez, apagar una se respeta, servicio permanente ignorado (86)
+- [x] 88. Nivel por app y tipo en `CapsulePolicy.order` y `lead`. Pruebas: Teams antiguo delante de WhatsApp nuevo, llamada delante de todo, clima último, cambio a mano
+- [~] 89. Mensaje nuevo con la app abierta: se anuncia si cambia el contenido. Prueba con `FLAG_ONLY_ALERT_ONCE` (86)
+- [x] 90. Demo visual de la onda y de la respuesta; esperar el visto bueno del usuario
+- [x] 91. Comprobar en el teléfono que `Visualizer` da señal desde el servicio, si enciende el punto verde del micrófono y cuánto gasta. Si no da señal, avisar antes de seguir (90)
+- [x] 92. Onda en la cápsula y en la tarjeta de música, en lugar de `Bars`. Prueba del cálculo de niveles (91)
+- [~] 93. Respuesta: remitente y mensaje a la vista, respuestas rápidas que traiga la app, borrador conservado, error visible sin perder el texto, y "Responder" también al quitar el aviso original. Pruebas del borrador y del envío fallido (90)
+- [~] 94. Suite completa, `assembleRelease`, instalación y prueba en el teléfono (87-89, 92, 93)
+
+### Aceptación
+- Un aviso de Drive, Gmail o Xiaomi Calendar sale en la cápsula.
+- Con Teams y WhatsApp a la vez, Teams tiene el foco aunque WhatsApp llegue después.
+- Un chat nuevo de WhatsApp sale mientras se está en otra conversación.
+- La onda cambia con el volumen de la canción y se aplana en pausa. En reposo, 0 fotogramas.
+- Un envío fallido no borra lo escrito.
+
+### Aprobaciones aparte
+- Permisos nuevos: `RECORD_AUDIO` (lo exige `Visualizer`) y `MODIFY_AUDIO_SETTINGS`.
+- Base visual: crear DESIGN.md o usar los estilos actuales.
+
+### Riesgos
+- Más apps activadas son más avisos en la cápsula.
+- Un aviso de nivel 1 sin atender mantiene el foco hasta que caduca o se descarta.
+- La onda gasta más que las barras; algunas apps no dejan escuchar su sonido.
+
+### Exclusiones
+- Pantalla para editar los niveles. Con la cápsula apagada o el teléfono bloqueado, el orden lo decide HyperOS.
+- Sin dependencias ni cambios de esquema.
+
+Verificar: `./gradlew testDebugUnitTest assembleRelease`. Siguiente paso: aprobación.
+
+Estado (2027-01-01): 86, 87, 88 y 90 hechas. 92 y 93 programadas e instaladas; 862 pruebas, 0 fallos. No se activan Mi Picks ni los juegos de Xiaomi (solo publicidad).
+- 86: con WhatsApp en primer plano, sus mensajes nuevos sí generan isla (17:49:18, 17:49:26 y 17:50:11). La causa supuesta de la 89 queda descartada; falta que el usuario diga si los ve. Un aviso de la app de Google también generó isla. No se pudo probar que las apps estuvieran apagadas antes.
+- 91: `Visualizer` da señal real (-2255 a -2601 mB con YouTube Music). Sin punto verde en la captura de la barra. El medidor se cierra al pausar.
+- 92: el nivel se compara con los momentos cercanos, porque la música casi no varía (3 dB). Gasto con la onda en la cápsula: unos 2000-2300 ms de CPU en 10 s y 13 fotogramas por segundo; en pausa, 0 fotogramas. Las barras gastaban unos 850 ms en 10 s. `gfxinfo` cuenta cada fotograma dos veces.
+- Hallazgo: el aviso de depuración USB es permanente y de nivel sistema, así que deja la música en la burbuja mientras el cable está puesto.
+- 93: falta responder de verdad desde el teléfono, también con el aviso original quitado.
+- Registros temporales quitados; 863 pruebas, 0 fallos; instalada.
+
+## Elegir isla al deslizar, menos gasto y respuestas desde la barra (aprobado, 2027-01-01)
+
+### Hechos
+- Deslizar la cápsula a los lados borra el aviso (`IslandTrigger`, valor inicial `DELETE`). Ya existe `SWITCH`, que solo avanza.
+- `CapsulePolicy.lead` olvida lo elegido a mano cuando llega cualquier cosa nueva, aunque sea de un nivel inferior.
+- Gasto medido: en reposo, 10 ms de CPU en 30 s. Con la onda a la vista, 2000-2300 ms en 10 s: sobre todo el dibujo (`RenderThread` 800 ms e hilo principal 620 ms en una muestra de 10 s).
+- No hay ningún filtro para los mensajes propios: `resolveNotificationContent` muestra el texto más reciente, sea de quien sea.
+
+### Supuesto
+- Al responder desde la barra, WhatsApp vuelve a publicar el aviso con la respuesta como último mensaje. Se confirma en la 98 antes de arreglarlo.
+
+### Diseño
+- Con dos o más cosas, a la izquierda pasa a la siguiente y a la derecha a la anterior, en orden de jerarquía y dando la vuelta. El clima cuenta. Con una sola, borra, como hoy.
+- Lo elegido se queda hasta que llega algo nuevo de su nivel o superior, desaparece o se elige otra cosa. Lo inferior va detrás.
+- El contenido se desliza en el sentido del dedo. Borrar: abrir la tarjeta y deslizarla a un lado. Ocultar: hacia arriba. Si el usuario cambió esos gestos en ajustes, se respeta.
+- Onda: menos coste por fotograma, sin cambiar su aspecto. Quieta con el ahorro de batería activo.
+- Último mensaje propio: no crea isla, cierra la que haya, pulsa "marcar como leído" si la app lo ofrece y quita el aviso. Solo si la conversación tiene también mensajes de otra persona o historial de respuesta, para no ocultar apps que no indican el remitente.
+
+### Tareas
+- [x] 95. `CapsulePolicy`: anterior y siguiente, y `lead` por nivel. Pruebas: ida y vuelta, una sola cosa, llega algo inferior, igual y superior
+- [x] 96. Gestos laterales con esas reglas y animación en el sentido del dedo (95)
+- [x] 97. Onda: reducir el coste de dibujo y pararla con ahorro de batería. Meta: 850 ms o menos en 10 s, lo de las barras antiguas
+- [x] 98. Confirmar el supuesto con una respuesta real: registrar solo app, número de mensajes y si el último es propio, nunca el texto. Si es otra cosa, replantear
+- [x] 99. Mensaje propio: sin isla, leído y fuera. Pruebas: propio, ajeno, grupo, sin remitente (98)
+- [~] 100. Medir el gasto al llegar avisos y con la pantalla apagada; corregir solo lo que salga alto
+- [~] 101. Suite, `assembleRelease`, instalación, prueba en el teléfono y quitar registros temporales (95-100)
+
+### Riesgos
+- Quitar un aviso propio borra también de la barra los mensajes anteriores de ese chat; siguen en la app.
+- Una app sin botón "marcar como leído" puede conservar el chat como no leído.
+
+### Exclusiones
+- Sin dependencias, permisos ni cambios de esquema.
+
+Estado (2027-01-01): 869 pruebas, 0 fallos. 
+- 96 y 99: programadas; falta verlas en el teléfono.
+- 98: confirmado. Tras responder, WhatsApp republica con el último mensaje a nombre del usuario y sin botón "marcar como leído". El historial de respuesta también viene en mensajes ajenos: no basta por sí solo.
+- 97: cada fotograma cuesta unos 11 ms sea cual sea el dibujo (un rectángulo, igual), así que solo baja el gasto dibujar menos. La onda de la píldora va a unos 6 fotogramas por segundo y la de la tarjeta a 13. Medido: 1060, 1450 y 1100 ms en 10 s (antes 2000-2300). No llega a la meta de 850. En pausa, 0.
+- 100: en reposo, 10 ms en 30 s; un aviso de WhatsApp, unos 40 ms (una muestra). Falta medir con la pantalla apagada.
+- Código de medida quitado; versión final instalada; 869 pruebas, 0 fallos.
+- Sin explicar: la música elegida perdió el sitio frente al aviso USB una vez (18:42). Si se repite, registrar `choose` y `since`.
+- El usuario validó en el teléfono el cambio al deslizar y las respuestas de WhatsApp (96 y 99).
+
+## Avisos siempre en la píldora pequeña (pedido por el usuario, 2027-01-01)
+- [x] 102. Ningún aviso se abre solo, salvo llamadas o si el usuario da un tiempo en "Se abre solo". Pruebas en `NoticeStyleTest`
+- [x] 103. Mensajes y avisos normales: icono de la app y nombre o título (`IslandContent.named`). La tarjeta conserva foto y texto. Pruebas en `IslandContentTest`
+- [~] 104. 872 pruebas, 0 fallos; instalada. Falta verla con un aviso real

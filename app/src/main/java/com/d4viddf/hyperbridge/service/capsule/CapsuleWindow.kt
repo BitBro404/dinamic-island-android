@@ -47,16 +47,15 @@ class CapsuleWindow(
     private var isAnnouncing = false
     private var chosen by mutableStateOf<CapsulePolicy.Slot?>(null)
     private var chosenAt = 0L
+    /** 1 when the user swiped to the next one, -1 to the one before, 0 for the rest. */
+    private var chosenStep = 0
     private var barHeight = 0
 
-    private fun order(music: NowPlaying?, islands: List<CapsuleIsland>, hasWeather: Boolean): List<CapsulePolicy.Slot> =
-        CapsulePolicy.order(islands.map { CapsulePolicy.Island(it.id, it.since) }, music?.since, hasWeather)
+    private fun List<CapsuleIsland>.forPolicy() = map { CapsulePolicy.Island(it.id, it.since, it.level) }
 
     /** What there is to show, the one in front first. */
-    private fun slots(music: NowPlaying?, islands: List<CapsuleIsland>, hasWeather: Boolean): List<CapsulePolicy.Slot> {
-        val newest = (islands.map { it.since } + listOfNotNull(music?.since)).maxOrNull() ?: 0L
-        return CapsulePolicy.lead(order(music, islands, hasWeather), newest, chosen, chosenAt)
-    }
+    private fun slots(music: NowPlaying?, islands: List<CapsuleIsland>, hasWeather: Boolean): List<CapsulePolicy.Slot> =
+        CapsulePolicy.lead(islands.forPolicy(), music?.since, hasWeather, chosen, chosenAt)
 
     private fun slots() = slots(nowPlaying.current.value, CapsuleIslands.state.value.islands, WeatherSource.latest.value != null)
 
@@ -102,6 +101,7 @@ class CapsuleWindow(
                     onOwnCard = ::showOwnCard,
                     barHeightPx = barHeight,
                     slotsOf = ::slots,
+                    swipeOf = ::swipeOf,
                     isExpanded = isExpanded,
                     onCollapse = ::collapse,
                     onResize = ::resize,
@@ -183,10 +183,16 @@ class CapsuleWindow(
         if (front.kind == CapsulePolicy.Kind.ISLAND) dismiss(front.id, delete) else switch()
     }
 
-    fun switch() {
-        val order = order(nowPlaying.current.value, CapsuleIslands.state.value.islands, WeatherSource.latest.value != null)
-        CapsulePolicy.next(order, slots().firstOrNull())?.let(::choose)
+    /** [step] is 1 for the next one and -1 for the one before. @return false when there is nothing else. */
+    fun switch(step: Int = 1): Boolean {
+        val order = CapsulePolicy.order(CapsuleIslands.state.value.islands.forPolicy(), nowPlaying.current.value?.since, WeatherSource.latest.value != null)
+        choose(CapsulePolicy.next(order, slots().firstOrNull(), step) ?: return false, step)
+        return true
     }
+
+    /** Where [slot] comes from: only a swipe that just happened moves what is shown to a side. */
+    private fun swipeOf(slot: CapsulePolicy.Slot?): Int =
+        if (slot == chosen && SystemClock.elapsedRealtime() - chosenAt < SWIPE_MS) chosenStep else 0
 
     /** Opens the app behind what is shown. */
     fun openSource() {
@@ -199,7 +205,8 @@ class CapsuleWindow(
         }
     }
 
-    private fun choose(slot: CapsulePolicy.Slot) {
+    private fun choose(slot: CapsulePolicy.Slot, step: Int = 0) {
+        chosenStep = step
         chosenAt = SystemClock.elapsedRealtime()
         chosen = slot
     }
@@ -250,5 +257,6 @@ class CapsuleWindow(
 
     private companion object {
         const val TAG = "IslandCapsule"
+        const val SWIPE_MS = 300L
     }
 }

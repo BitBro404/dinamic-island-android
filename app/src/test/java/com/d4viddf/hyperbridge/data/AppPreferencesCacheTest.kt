@@ -204,4 +204,14 @@ class AppPreferencesCacheTest {
         fakeDao.delete("dnd_mode_enabled")
         assertFalse(preferences.isDndModeEnabledSync())
     }
+
+    @Test
+    fun knownAppsAreEnabledOnlyOnce() = kotlinx.coroutines.runBlocking {
+        fakeDao.settingsMap[SettingsKeys.ALLOWED_PACKAGES] = "a"
+        assertEquals(setOf("b"), preferences.enableKnownAppsOnce(listOf("a", "b")))
+        assertEquals("a,b", fakeDao.settingsMap[SettingsKeys.ALLOWED_PACKAGES])
+        preferences.toggleApp("b", false)
+        assertEquals(emptySet<String>(), preferences.enableKnownAppsOnce(listOf("a", "b")))
+        assertEquals("a", fakeDao.settingsMap[SettingsKeys.ALLOWED_PACKAGES])
+    }
 }

@@ -21,10 +21,22 @@ class CapsulePolicyTest {
     }
 
     @Test
-    fun theNewestThingLeads() {
+    fun theNewestOfALevelLeads() {
         assertEquals(
-            listOf(island(2), music, island(1), weather),
+            listOf(island(2), island(1), music, weather),
             CapsulePolicy.order(listOf(Island(1, since = 10), Island(2, since = 30)), 20, hasWeather = true)
+        )
+    }
+
+    @Test
+    fun theHighestLevelLeadsHoweverOldItIs() {
+        val islands = listOf(
+            Island(1, since = 10, NoticeLevel.WORK), Island(2, since = 50, NoticeLevel.SOCIAL), Island(3, since = 40, NoticeLevel.SOCIAL),
+            Island(4, since = 60, NoticeLevel.SYSTEM), Island(5, since = 5, NoticeLevel.CALL)
+        )
+        assertEquals(
+            listOf(island(5), island(1), island(2), island(3), island(4), music, weather),
+            CapsulePolicy.order(islands, musicSince = 70, hasWeather = true)
         )
     }
 
@@ -37,12 +49,42 @@ class CapsulePolicyTest {
     }
 
     @Test
-    fun theChosenBubbleLeadsUntilSomethingNewerArrives() {
-        val slots = listOf(music, island(1), weather)
-        assertEquals(listOf(island(1), music, weather), CapsulePolicy.lead(slots, newest = 10, island(1), chosenAt = 20))
-        assertEquals(slots, CapsulePolicy.lead(slots, newest = 10, island(1), chosenAt = 5))
-        assertEquals(slots, CapsulePolicy.lead(slots, newest = 10, island(9), chosenAt = 20))
-        assertEquals(slots, CapsulePolicy.lead(slots, newest = 10, null, chosenAt = 20))
+    fun switchingBackUndoesSwitching() {
+        val order = listOf(island(2), island(1), music, weather)
+        assertEquals(listOf(weather, island(2), island(1), music), order.map { CapsulePolicy.next(order, it, -1) })
+        assertEquals(null, CapsulePolicy.next(listOf(island(1)), island(1), -1))
+        assertEquals(null, CapsulePolicy.next(emptyList(), null, -1))
+    }
+
+    private val teams = Island(1, since = 10, NoticeLevel.WORK)
+    private val chat = Island(2, since = 10, NoticeLevel.SOCIAL)
+
+    private fun front(chosen: Slot?, vararg islands: Island, musicSince: Long? = 10) =
+        CapsulePolicy.lead(islands.toList(), musicSince, hasWeather = true, chosen, chosenAt = 20).first()
+
+    @Test
+    fun theChosenOneLeadsAndTheRestWaitInOrder() {
+        assertEquals(
+            listOf(island(2), island(1), music, weather),
+            CapsulePolicy.lead(listOf(teams, chat), 10, hasWeather = true, island(2), chosenAt = 20)
+        )
+        assertEquals(island(1), front(null, teams, chat))
+        assertEquals(island(1), front(island(9), teams, chat))
+    }
+
+    @Test
+    fun onlySomethingNewOfItsLevelOrHigherTakesTheFront() {
+        assertEquals(island(2), front(island(2), teams, chat, Island(3, since = 30, NoticeLevel.SYSTEM)))
+        assertEquals(island(2), front(island(2), teams, chat, musicSince = 30))
+        assertEquals(island(3), front(island(2), chat, Island(3, since = 30, NoticeLevel.SOCIAL)))
+        assertEquals(island(3), front(island(2), chat, Island(3, since = 30, NoticeLevel.WORK)))
+        assertEquals(island(3), front(music, Island(3, since = 30, NoticeLevel.SYSTEM)))
+        assertEquals(music, front(weather, musicSince = 30))
+    }
+
+    @Test
+    fun theChosenOneStaysWhenItHasSomethingNewToSay() {
+        assertEquals(island(2), front(island(2), teams, chat.copy(since = 30)))
     }
 
     @Test

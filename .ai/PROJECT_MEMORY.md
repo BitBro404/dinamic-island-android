@@ -14,3 +14,5 @@
 - Botones del Reloj de Xiaomi: pausar, reanudar y cancelar están en el bundle `miui.focus.actions`; el aviso estándar solo trae "Detener". En pausa desaparece `showChronometer`, así que el temporizador se reconoce por `timerType`.
 - HyperOS dibuja a la vez `chatInfo` con temporizador, `progressInfo` y tres `textButton`. Los botones redondos necesitan icono; sin él hay que usar botones de texto.
 - Si la cápsula propia está activada y el servicio de accesibilidad lleva 10 s caído, sale un aviso (`capsuleDown`, `ServiceHealthNotifier.showCapsuleDown`). Reinstalar encima con `adb install -r` conserva el permiso de accesibilidad.
+- Al responder desde la barra, WhatsApp vuelve a publicar el aviso con el mensaje del usuario al final (`person` igual a `style.user`) y sin botón "marcar como leído". El historial de respuesta aparece también en mensajes ajenos, así que no basta para reconocer una respuesta propia.
+- Cada fotograma de la ventana de la cápsula cuesta unos 11 ms de CPU, dibuje lo que dibuje: para gastar menos hay que dibujar menos veces.

@@ -91,6 +91,7 @@ class LiveUpdateTranslator(
                         putExtra("pending_intent", action.actionIntent)
                         putExtra("result_key", action.remoteInputs!![0].resultKey)
                         putExtra("package_name", sbn?.packageName)
+                        putExtra(com.d4viddf.hyperbridge.receiver.IslandActionReceiver.EXTRA_SOURCE_KEY, sbn?.key)
                     }
                     android.app.PendingIntent.getBroadcast(
                         context,

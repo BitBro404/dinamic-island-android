@@ -55,4 +55,25 @@ class IslandContentTest {
         assertEquals("0:10", IslandClock(10_000, isCountdown = true).text(1))
         assertEquals("0:00", IslandClock(10_000, isCountdown = true).text(12_000))
     }
+
+    private val chat = IslandContent(
+        leftPic = "photo", leftText = "WhatsApp", rightPic = null, rightText = "see you", clock = null, progress = null,
+        smallPic = "small", title = "Ana", detail = "see you there", cardPic = null, actions = emptyList(), color = null, opensFor = 5
+    )
+
+    @Test
+    fun aClosedNoticeIsTheIconOfTheAppAndWhoItIsFrom() {
+        val closed = chat.named("app")
+        assertEquals("app" to null, closed.leftPic to closed.leftText)
+        assertEquals("Ana", closed.rightText)
+        assertEquals("the card keeps the photo and the message", "photo" to "see you there", closed.cardPic to closed.detail)
+    }
+
+    @Test
+    fun whatANoticeCountsIsNotReplacedByItsName() {
+        val download = chat.copy(progress = 40)
+        assertEquals(download, download.named("app"))
+        val timer = chat.copy(clock = IslandClock(1, isCountdown = true))
+        assertEquals(timer, timer.named("app"))
+    }
 }
